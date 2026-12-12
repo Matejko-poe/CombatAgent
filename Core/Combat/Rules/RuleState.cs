@@ -751,7 +751,19 @@ namespace CombatAgent.Core.Combat.Rules
         {
             var skill = _ctx.Skills?.FirstOrDefault(s => s.Name == name);
             return (skill?.CanUse ?? false)
-                && !global::CombatAgent.Core.Combat.Skills.ActorSkillReader.AnyOnCooldown(_ctx.Player, name);
+                && !global::CombatAgent.Core.Combat.Skills.ActorSkillReader.AnyOnCooldown(_ctx.Player, name)
+                && global::CombatAgent.Core.Combat.Skills.ChargeTracker.Available(_ctx.Player, name) > 0;
+        }
+
+        // Cooldown charges left (ChargeTracker): read from memory, less presses not yet seen
+        // there; falls back to a timer model if the read fails. 0 when the skill is not on the bar;
+        // a skill without a cooldown reports 99.
+        //   SkillCharges("ConcussiveTrapThrowPlayer") >= 2
+        public int SkillCharges(string name)
+        {
+            if (!SkillEquipped(name)) return 0;
+            int n = global::CombatAgent.Core.Combat.Skills.ChargeTracker.Available(_ctx.Player, name);
+            return n == int.MaxValue ? 99 : n;
         }
         // True while the player is mid-ability and the current action's name contains the given text
         // (case-insensitive). Channelled skills show up under their animation action, for example
@@ -807,6 +819,17 @@ namespace CombatAgent.Core.Combat.Rules
             }
             if (stage >= releaseStage) { _releaseLatch[name] = now; return true; }
             return false;
+        }
+
+        // Cooldown charges left, read straight from game memory with corrected offsets
+        // (CooldownMemory). Stand-in for ExileApi's RemainingUses until its cooldown offsets
+        // are fixed. 0 when the skill is not on the bar; 99 for a skill without charges.
+        //   TempRemainingUses("FireTrapThrowPlayer") >= 2
+        public int TempRemainingUses(string name)
+        {
+            if (!SkillEquipped(name)) return 0;
+            return global::CombatAgent.Core.Combat.Skills.CooldownMemory.TryRead(_ctx.Player, name, out var c)
+                ? c.Remaining : 99;
         }
 
         // Remaining charges of a cooldown-with-uses skill (grenades). Returns 0 when the skill

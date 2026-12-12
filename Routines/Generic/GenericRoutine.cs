@@ -72,6 +72,8 @@ namespace CombatAgent.Routines.Generic
             public int BaseStage;
             public bool ActingAtPress;
             public CastTracker.CastToken Token;
+            // A cooldown charge was spent for this press (ChargeTracker); refunded if it never casts.
+            public bool ChargeSpent;
             // Set when another press of the same skill took the cast now running: this one
             // can only be confirmed by a cast that begins after that one.
             public bool AwaitingNextCast;
@@ -463,6 +465,7 @@ namespace CombatAgent.Routines.Generic
         protected override void ExecuteCombatTick()
         {
             var recorder = CombatAgent.Instance?.Recorder;
+            ChargeTracker.Tick(GameController?.Player);
             UpdatePendingCast(recorder);
             if (CurrentTarget == null || _combatContext == null)
             {
@@ -616,6 +619,7 @@ namespace CombatAgent.Routines.Generic
                     BaseStage = ActorSkillReader.MaxStage(GameController?.Player, skillName),
                     ActingAtPress = IsPlayerUsingAbility(),
                     Token = _combatContext?.CastTracker?.Record(aim, skillName),
+                    ChargeSpent = ChargeTracker.Spend(GameController?.Player, skillName),
                 };
                 _pending.Add(pc);
                 if (_pending.Count > 8) _pending.RemoveAt(0);
@@ -790,7 +794,11 @@ namespace CombatAgent.Routines.Generic
                 {
                     // Long-stale entries (combat paused for a while) are just discarded; a recent
                     // one that never produced a cast is undone so it stops blocking its retry.
-                    if (waited < 5000) _combatContext?.CastTracker?.Retract(p.Token);
+                    if (waited < 5000)
+                    {
+                        _combatContext?.CastTracker?.Retract(p.Token);
+                        if (p.ChargeSpent) ChargeTracker.Refund(p.Skill);
+                    }
                     if (recorder?.Active == true)
                         recorder.Event("cast_never_started", new
                         {

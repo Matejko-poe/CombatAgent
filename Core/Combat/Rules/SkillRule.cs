@@ -24,7 +24,7 @@ namespace CombatAgent.Core.Combat.Rules
         [Menu("Condition", "Boolean expression: Always | PowerCharges >= 3 | TargetIsElite | HasBuff(\"x\") | NearbyMonsters(40) >= 5")]
         public TextNode Condition { get; set; } = new("Always");
 
-        [Menu("Target Mode", "Built-in: LogicalTarget | BestCluster | NearestCorpse | NearestShocked | NearestCullable | NearestPrimed | NearestCullMarked | NearestMarkDebuff | FrozenNearElite | BetweenFrozenAndElite | ContagionNeedsDrain | DrainNeedsContagion | FreshClearShot | or any custom mode name")]
+        [Menu("Target Mode", "Built-in: LogicalTarget | BestCluster | NearestCorpse | NearestShocked | NearestCullable | NearestPrimed | NearestCullMarked | NearestMarkDebuff | FrozenNearElite | BetweenFrozenAndElite | DashTarget |ContagionNeedsDrain | DrainNeedsContagion | FreshClearShot | or any custom mode name")]
         public TextNode TargetMode { get; set; } = new("LogicalTarget");
 
         [Menu("Applies To")]

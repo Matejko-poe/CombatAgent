@@ -46,7 +46,8 @@ and adds a data-driven rule engine on top, so a build is a profile file you edit
 - **Target modes.** `LogicalTarget`, `BestCluster`, `BestHits` (the aim that covers the most monsters),
   `NearestCorpse`, `NearestShocked`, `NearestCullable`, `NearestPrimed`, `NearestCullMarked`,
   `NearestMarkDebuff`, the Contagion / Essence Drain combo modes (`ContagionNeedsDrain`,
-  `DrainNeedsContagion`, `FreshClearShot`) and custom modes defined in the settings with an entity filter and
+  `DrainNeedsContagion`, `FreshClearShot`), `DashTarget` (nearest monster at least 25 away, skipped if
+  none; for Viper Strike's dash) and custom modes defined in the settings with an entity filter and
   a selection method (Nearest, LowestHP, HighestHP, Cluster).
 - **Skill shapes.** Line, Cone, CircleSelf, CircleTarget and CircleAhead, with `MinHits` to skip a cast that
   would not hit enough monsters. The Preview tickbox draws exactly the area that is counted.
@@ -152,7 +153,7 @@ A rule is one JSON object, or one entry under Rules > Rule Groups in the HUD.
 | Around the target | `MonstersNearTarget(r)` (does not count the target), `AnyNearTargetHasBuff(b, r)` |
 | Cast history | `RecentlyCast(skill, ms)`, `RecentlyCastOn(skill, ms)` (same target only), `LastCast(skill)`, `CastsSince(skill, "A,B")` (casts of skill since the latest A or B) |
 | Objects | `NearbyObjectCount(path, r)`, `ObjectCountNearTarget(path, r)`, `ObjectNearObject(pathA, pathB, r)` (non-monster entities and friendly totems, matched by path fragment) |
-| Skill state | `SkillEquipped(n)`, `SkillCanUse(n)`, `SkillStage(n)`, `SkillUses(n)`, `SkillReleasing(n, stage)`, `IsChannelling(action)`, `GroundSlotsFree(n)`, `SkillStat(n, stat)` |
+| Skill state | `SkillEquipped(n)`, `SkillCanUse(n)`, `SkillCharges(n)` (cooldown charges read from memory, less presses not yet registered; skills at 0 are never pressed), `TempRemainingUses(n)` (raw cooldown charges from memory with corrected offsets, 99 if the skill has none; stand-in for ExileApi's broken `RemainingUses`), `SkillStage(n)`, `SkillUses(n)`, `SkillReleasing(n, stage)`, `IsChannelling(action)`, `GroundSlotsFree(n)`, `SkillStat(n, stat)` |
 | Settings | `ComboRange` |
 
 `HANDOFF_ProfileAuthoring.md` has the full list, the evaluator order and measured skill timings.

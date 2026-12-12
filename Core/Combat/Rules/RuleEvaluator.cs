@@ -160,7 +160,8 @@ namespace CombatAgent.Core.Combat.Rules
         internal static bool IsStrictMode(TargetMode m) =>
             m == TargetMode.ContagionNeedsDrain || m == TargetMode.DrainNeedsContagion || m == TargetMode.FreshClearShot ||
             m == TargetMode.NearestPrimed || m == TargetMode.NearestCullMarked || m == TargetMode.NearestMarkDebuff ||
-            m == TargetMode.FrozenNearElite || m == TargetMode.BetweenFrozenAndElite;
+            m == TargetMode.FrozenNearElite || m == TargetMode.BetweenFrozenAndElite ||
+            m == TargetMode.DashTarget;
 
         private Entity _player;
 
@@ -170,7 +171,9 @@ namespace CombatAgent.Core.Combat.Rules
             if (skill == null) return false;
             if (HeldSkillActive && name == HeldSkill) return true;
             // The bar's copy can claim usable while the live actor entries are on cooldown.
-            return skill.CanUse && !ActorSkillReader.AnyOnCooldown(_player, name);
+            // Cooldown charges are tracked by the plugin (ExileApi's cooldown read is broken).
+            return skill.CanUse && !ActorSkillReader.AnyOnCooldown(_player, name)
+                   && ChargeTracker.Available(_player, name) > 0;
         }
 
         // Skill for an Aim Object Path rule. A listed name wins in list order. A blank name means

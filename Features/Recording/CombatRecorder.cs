@@ -368,6 +368,16 @@ namespace CombatAgent.Features.Recording
                         canUse = SafeBool(() => s.CanUse),
                         stage = SafeInt(() => s.Skill?.SkillUseStage ?? 0),
                         uses = SafeInt(() => s.Skill?.RemainingUses ?? 0),
+                        // Plugin-tracked cooldown charges (-1 = skill has no cooldown).
+                        charges = SafeInt(() =>
+                        {
+                            int n = global::CombatAgent.Core.Combat.Skills.ChargeTracker.Available(ctx.Player, s.Name);
+                            return n == int.MaxValue ? -1 : n;
+                        }),
+                        // Raw charges from memory (-1 = no cooldown entry / unreadable).
+                        memUses = SafeInt(() =>
+                            global::CombatAgent.Core.Combat.Skills.CooldownMemory.TryRead(ctx.Player, s.Name, out var c)
+                                ? c.Remaining : -1),
                     }).ToList(),
                 };
             }

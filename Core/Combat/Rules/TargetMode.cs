@@ -25,5 +25,9 @@
         // A frozen White/Magic monster with a Rare/Unique close to it. Both are strict.
         FrozenNearElite,        // Aims at the frozen monster (Snap).
         BetweenFrozenAndElite,  // Same pick, but the cursor goes halfway to the Rare/Unique (Frost Wall).
+
+        // Nearest live monster at least DashMinRange (25) from the player. Strict. For dash skills
+        // whose payoff needs distance (Viper Strike only triggers Virulent Burst when it dashes).
+        DashTarget,
     }
 }

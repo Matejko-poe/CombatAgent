@@ -62,8 +62,33 @@ namespace CombatAgent.Core.Combat.Context
             TargetMode.NearestMarkDebuff   => PickMarkedTarget(e => EntityHasBuff(e, "freezing_mark") || EntityHasBuff(e, "voltaic_mark"), MarkDebuffMaxRange),
             TargetMode.FrozenNearElite       => PickFrozenNearElite(),
             TargetMode.BetweenFrozenAndElite => PickFrozenNearElite(),
+            TargetMode.DashTarget            => PickDashTarget(),
             _                         => LogicalTarget,
         };
+
+        // ---- Dash target: nearest monster that is not close ----
+
+        private const float DashMinRange = 25f;
+
+        // Nearest live hostile monster at least DashMinRange from the player, or null. The rule's
+        // own TargetDistance limit caps how far it may be.
+        public Entity PickDashTarget()
+        {
+            if (NearbyAlive == null || Player == null) return null;
+            var origin = Player.GridPos;
+            const float minSq = DashMinRange * DashMinRange;
+            Entity best = null;
+            float bestSq = float.MaxValue;
+            foreach (var e in NearbyAlive)
+            {
+                if (e == null || !IsHostileMonster(e)) continue;
+                float dSq = Vector2.DistanceSquared(origin, e.GridPos);
+                if (dSq < minSq || dSq >= bestSq) continue;
+                best = e;
+                bestSq = dSq;
+            }
+            return best;
+        }
 
         // ---- Frozen monster next to a Rare/Unique ----
 
