@@ -130,12 +130,16 @@ namespace CombatAgent
 
         public override void Tick()
         {
-            if (!IsInGame()) return;
+            if (!IsInGame(allowSettingsMenu: true)) return;
 
             try
             {
-                // Must run first: everything below is a no-op without a routine.
+                // Must run first: everything below is a no-op without a routine. Runs while
+                // the HUD settings menu is open too, so a strategy switch rebuilds the
+                // routine and refills the profile list without closing the menu.
                 EnsureRoutineReady();
+
+                if (GameController.Settings.CoreSettings.Enable) return;
 
                 // Must run before the UI gate below: the skills panel is itself a side
                 // panel, so ValidateUIState() is false for the whole time it is open.
@@ -189,7 +193,8 @@ namespace CombatAgent
         }
 
         // Builds and initialises the routine as soon as the game is ready for it. Called
-        // from Tick(), which only runs once IsInGame() passes, so the player is non-null.
+        // from Tick(), which only runs once IsInGame() passes (settings menu allowed), so
+        // the player is non-null.
         private void EnsureRoutineReady()
         {
             if (!_routineNeedsInit) return;
@@ -291,12 +296,12 @@ namespace CombatAgent
             }
         }
 
-        private bool IsInGame()
+        private bool IsInGame(bool allowSettingsMenu = false)
         {
             if (!Settings.Enable) return false;
             if (GameController?.InGame != true) return false;
             if (GameController.Player == null) return false;
-            if (GameController.Settings.CoreSettings.Enable) return false;
+            if (!allowSettingsMenu && GameController.Settings.CoreSettings.Enable) return false;
 
             return true;
         }
