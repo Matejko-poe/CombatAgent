@@ -327,6 +327,18 @@ namespace CombatAgent.Features.Targeting
             }
         }
 
+        // Fresh terrain ray from the player to the entity, for rule conditions (TargetVisible).
+        // False when the terrain grid is not readable yet, like every other caller.
+        public bool HasLineOfSightTo(Entity entity)
+        {
+            try
+            {
+                if (entity == null || _gameController?.Player == null) return false;
+                return _lineOfSight.HasLineOfSight(_gameController.Player.GridPos, entity.GridPos);
+            }
+            catch { return false; }
+        }
+
         public Entity GetCurrentTarget()
         {
             return _currentTarget;

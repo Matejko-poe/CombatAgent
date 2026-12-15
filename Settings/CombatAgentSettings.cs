@@ -18,6 +18,8 @@ public class CombatAgentSettings : ISettings
     public ToggleNode Enable { get; set; } = new(true);
     public HotkeyNode PrecisionKey { get; set; } = new(Keys.None);
     public HotkeyNode PrecisionToggleKey { get; set; } = new(Keys.None);
+    [Menu("Show Range Circles", "Draws the scan / target / combo / elite-pack ranges on the ground and the combat-range circle around the cursor, all the time. Off = each circle appears only for about 2 seconds after you move its slider")]
+    public ToggleNode ShowRangeCircles { get; set; } = new(false);
     public RenderSettings Render { get; set; } = new();
     public TargetingSettings Targeting { get; set; } = new();
     public CombatSettings Combat { get; set; } = new();
@@ -41,6 +43,12 @@ public class MouseSettings
 
     [Menu("Mouse Overshoot", "Human-like mode only. How far the flick may miss the target, % of the distance. About a third of long moves land clean; the rest mostly fall short, sometimes go past, then correct. 0 = never miss, no correction")]
     public RangeNode<int> MouseOvershoot { get; set; } = new(6, 0, 15);
+
+    [Menu("Keep Cursor In Window", "The agent never moves the cursor outside the game window: a target near or past the screen edge is aimed at the nearest point inside it. Stops the cursor escaping to another monitor")]
+    public ToggleNode KeepCursorInWindow { get; set; } = new(true);
+
+    [Menu("Window Margin", "Pixels kept between the cursor and the window edge when Keep Cursor In Window is on")]
+    public RangeNode<int> WindowMargin { get; set; } = new(40, 0, 300);
 
     [Menu("Mouse Flick", "Human-like mode only. How front-loaded the movement is. 0 = the same speed the whole way; 50 = fast start, hard brake (default); 100 = very fast start, very slow finish")]
     public RangeNode<int> MouseFlick { get; set; } = new(50, 0, 100);
@@ -85,6 +93,7 @@ public class RenderSettings
 {
     public ToggleNode EnableRendering { get; set; } = new(true);
     public ToggleNode ShowDebugInfo { get; set; } = new(true);
+
 
     [Menu("Show Terrain Debug", "Draws the terrain grid around the player. Expensive - for diagnosis only")]
     public ToggleNode ShowTerrainDebug { get; set; } = new(false);

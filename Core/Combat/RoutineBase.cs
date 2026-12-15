@@ -88,12 +88,24 @@ namespace CombatAgent.Core.Combat
             }
         }
 
+        private long _lastBarRefreshMs;
+
         protected virtual void HandleTick(TickEvent evt)
         {
             if (!CanExecute || IsDisposed) return;
 
             // Release any click-mode key whose press window has elapsed.
             SkillHandler.ProcessPendingInput();
+
+            // Slots can change their skill at runtime (crossbow ammo swap turns the same slots into
+            // PermafrostBoltsPlayer or FragmentationRoundsPlayer). Re-read the bar a few times a
+            // second so SkillEquipped(...) and the key table follow the bar. Cheap, and a no-op
+            // for the settings list unless the set of skills changed.
+            if (evt.IsActive && Environment.TickCount64 - _lastBarRefreshMs >= 100)
+            {
+                _lastBarRefreshMs = Environment.TickCount64;
+                try { RefreshSkills(); } catch { }
+            }
             try
             {
                 if (evt.IsActive)
@@ -165,7 +177,7 @@ namespace CombatAgent.Core.Combat
 
         protected bool IsCursorOnTarget(EntityInfo target)
         {
-            var targetPos = GameController.IngameState.Camera.WorldToScreen(target.Pos);
+            var targetPos = target.ScreenPos;
             return IsCursorAt(targetPos, CombatAgent.Instance.Settings.Combat.CombatRange.Value);
         }
 
@@ -202,6 +214,7 @@ namespace CombatAgent.Core.Combat
         // once; calling it again next tick with the monster's new position follows it.
         protected static void MoveCursor(Vector2 pos, float targetSize = 30f)
         {
+            pos = ClampToWindow(pos);
             var mouse = CombatAgent.Instance?.Settings?.Mouse;
             if (mouse == null || !mouse.HumanLikeMouse.Value)
             {
@@ -212,6 +225,25 @@ namespace CombatAgent.Core.Combat
 
             HumanMouse.MoveTo(ExileCore2.Input.MousePosition, ExileCore2.Input.SetCursorPos, pos, targetSize,
                 mouse.MouseSpeed.Value, mouse.MouseCurve.Value, mouse.MouseOvershoot.Value, mouse.MouseFlick.Value);
+        }
+
+        // Keeps the cursor inside the game window (window-relative coordinates, same space as
+        // Camera.WorldToScreen). A monster near the screen edge, or one just off it, would
+        // otherwise drag the cursor out of the game - onto another monitor or the desktop.
+        protected static Vector2 ClampToWindow(Vector2 pos)
+        {
+            var mouse = CombatAgent.Instance?.Settings?.Mouse;
+            if (mouse == null || !mouse.KeepCursorInWindow.Value) return pos;
+            try
+            {
+                var rect = CombatAgent.Instance.GameController?.Window?.GetWindowRectangleTimeCache;
+                if (rect == null) return pos;
+                float m = mouse.WindowMargin.Value;
+                float w = rect.Value.Width, h = rect.Value.Height;
+                if (w <= 2 * m || h <= 2 * m) return pos;
+                return new Vector2(Math.Clamp(pos.X, m, w - m), Math.Clamp(pos.Y, m, h - m));
+            }
+            catch { return pos; }
         }
 
         // True when a skill may be used at pos. In human-like mode this also waits for the flick

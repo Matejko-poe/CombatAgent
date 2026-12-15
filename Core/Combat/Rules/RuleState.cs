@@ -156,6 +156,19 @@ namespace CombatAgent.Core.Combat.Rules
         public bool TargetIsWhite => Target?.Rarity == MonsterRarity.White;
         public bool TargetIsMagic => Target?.Rarity == MonsterRarity.Magic;
 
+        // True when a terrain ray from the player to the target is not blocked by a wall.
+        // Use it to stop a rule from firing at a monster behind an obstacle.
+        public bool TargetVisible
+        {
+            get
+            {
+                var t = Target;
+                if (t == null) return false;
+                try { return _ctx.SightCheck?.Invoke(t) ?? true; }
+                catch { return true; }
+            }
+        }
+
         // Grid distance from the player to the current target. Returns a large value rather
         // than 0 when there is no target, so "TargetDistance <= 25" cannot fire on nothing.
         public double TargetDistance
@@ -199,6 +212,16 @@ namespace CombatAgent.Core.Combat.Rules
                 try { return t.Stats.TryGetValue(GameStat.BaseDamageTakenPctFromShock, out var v) ? v : 0; }
                 catch { return 0; }
             }
+        }
+
+        // True when the current target's metadata path contains the text (case-insensitive).
+        // Use it for monsters that need special handling, e.g. TargetPathContains("PlagueBringer").
+        public bool TargetPathContains(string text)
+        {
+            var t = Target;
+            if (t == null || string.IsNullOrEmpty(text)) return false;
+            try { return (t.Path ?? "").Contains(text, StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
         }
 
         public bool TargetHasBuff(string name)
@@ -746,6 +769,21 @@ namespace CombatAgent.Core.Combat.Rules
         // right now. Use to gate a setup skill on its payoff skill being slotted.
         public bool SkillEquipped(string name) =>
             _ctx.Skills?.Any(s => s.Name == name) ?? false;
+
+        // Player mana as a percentage 0-100 (100 when it cannot be read). Gate expensive skills on it:
+        // "ManaPercent >= 30". Skill CanUse does not reflect mana, so a press without mana is swallowed.
+        public double ManaPercent
+        {
+            get
+            {
+                try
+                {
+                    return _ctx.Player != null && _ctx.Player.TryGetComponent<ExileCore2.PoEMemory.Components.Life>(out var l)
+                        ? l.MPPercentage * 100.0 : 100.0;
+                }
+                catch { return 100.0; }
+            }
+        }
 
         public bool SkillCanUse(string name)
         {
