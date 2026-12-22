@@ -235,6 +235,14 @@ namespace CombatAgent.Core.Combat.Skills
             }
         }
 
+        // Taps a non-skill key (weapon swap). Released on a later tick like a click-mode skill.
+        public void TapKey(Keys key)
+        {
+            if (key == Keys.None) return;
+            try { _keyHandler.SinglePress(key); }
+            catch (Exception ex) { DebugWindow.LogError($"[SkillHandler] Error tapping {key}: {ex.Message}"); }
+        }
+
         // True while a click-mode skill's previous tap is still held (human-like mode holds a tap
         // for 30-70 ms). Pressing it again then would not be a new cast.
         public bool IsTapPending(string skillName) =>

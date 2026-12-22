@@ -25,6 +25,7 @@ namespace CombatAgent.Core.Combat
 
             // Release any click-mode key whose press window has elapsed.
             SkillHandler.ProcessPendingInput();
+            RefreshSkillBarPeriodically(evt.IsActive);
 
             try
             {

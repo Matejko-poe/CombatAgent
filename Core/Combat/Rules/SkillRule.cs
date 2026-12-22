@@ -24,7 +24,7 @@ namespace CombatAgent.Core.Combat.Rules
         [Menu("Condition", "Boolean expression: Always | PowerCharges >= 3 | TargetIsElite | HasBuff(\"x\") | NearbyMonsters(40) >= 5")]
         public TextNode Condition { get; set; } = new("Always");
 
-        [Menu("Target Mode", "Built-in: LogicalTarget | BestCluster | NearestCorpse | NearestShocked | NearestCullable | NearestPrimed | NearestCullMarked | NearestMarkDebuff | FrozenNearElite | BetweenFrozenAndElite | DashTarget |ContagionNeedsDrain | DrainNeedsContagion | FreshClearShot | or any custom mode name")]
+        [Menu("Target Mode", "Built-in: LogicalTarget | BestCluster | NearestCorpse | NearestShocked | NearestCullable | NearestPrimed | NearestCullMarked | NearestMarkDebuff | FrozenNearElite | BetweenFrozenAndElite | DashTarget | Self | HighestDecay | BestDecayHits | EliteDecay | RareDecay | UniqueDecay | ContagionNeedsDrain | DrainNeedsContagion | FreshClearShot | or any custom mode name")]
         public TextNode TargetMode { get; set; } = new("LogicalTarget");
 
         [Menu("Applies To")]
@@ -45,6 +45,29 @@ namespace CombatAgent.Core.Combat.Rules
 
         [Menu("Aim Pullback", "Screen pixels to pull the aim point back toward the player after the lerp")]
         public RangeNode<float> AimPullback { get; set; } = new(0f, 0f, 500f);
+
+        // ---- Leading moving targets ----
+        // Entity: the cursor sits on the monster (the game's own target lock), as always.
+        // Lead: the cursor goes to where the monster will be when the skill arrives, read from the
+        // monster's pathing. Only for skills that land on a spot (traps, grenades, ground AoE, slow
+        // projectiles): melee and strikes lose the lock and walk to the ground point instead.
+        [Menu("Aim Mode", "Entity = aim on the monster (default). Lead = aim where it is walking to, Aim Delay + travel time ahead. Lead only suits skills that land on a spot, not melee")]
+        public ListNode AimMode { get; set; } = new ListNode
+        {
+            Values = new List<string> { "Entity", "Lead" },
+            Value = "Entity"
+        };
+
+        [Menu("Aim Delay (ms)", "Lead: time from the decision until the skill leaves you (cursor move + cast time + latency)")]
+        public RangeNode<int> AimDelayMs { get; set; } = new(250, 0, 3000);
+
+        [Menu("Travel Speed", "Lead: how fast the skill travels, grid units per second (0 = lands at once; only Aim Delay counts)")]
+        public RangeNode<float> TravelSpeed { get; set; } = new(0f, 0f, 1000f);
+
+        [Menu("Max Lead", "Lead: the aim point is never more than this many grid units ahead of the monster")]
+        public RangeNode<float> MaxLead { get; set; } = new(30f, 0f, 200f);
+
+        public bool LeadsTarget => string.Equals(AimMode?.Value, "Lead", StringComparison.OrdinalIgnoreCase);
 
         // ---- Skill footprint (grid units) ----
         // Describes the area the skill hits so Target Mode "BestHits" can pick the aim point that
@@ -120,15 +143,31 @@ namespace CombatAgent.Core.Combat.Rules
         public SkillShape GetShape() =>
             Enum.TryParse<SkillShape>(Shape?.Value, out var s) ? s : SkillShape.None;
 
-        public ShapeSpec GetShapeSpec() => new()
+        // Decay target modes with Radius or Length 0 take the decay skill's own blast radius and
+        // cast range from its stats (Combat > Decay > Decay Skill), so area gear needs no edit.
+        public ShapeSpec GetShapeSpec()
         {
-            Shape       = GetShape(),
-            Length      = Length.Value,
-            Width       = Width.Value,
-            Angle       = Angle.Value,
-            Radius      = Radius.Value,
-            EliteWeight = EliteWeight.Value,
-        };
+            float radius = Radius.Value, length = Length.Value;
+            if (IsDecayMode && (radius <= 0f || length <= 0f))
+            {
+                if (radius <= 0f) radius = Context.DecayModel.BlastRadius;
+                if (length <= 0f) length = Context.DecayModel.CastRange;
+            }
+            return new()
+            {
+                Shape       = GetShape(),
+                Length      = length,
+                Width       = Width.Value,
+                Angle       = Angle.Value,
+                Radius      = radius,
+                EliteWeight = EliteWeight.Value,
+            };
+        }
+
+        [JsonIgnore]
+        public bool IsDecayMode => System.Enum.TryParse<TargetMode>(TargetMode.Value, true, out var m)
+            && m is Rules.TargetMode.HighestDecay or Rules.TargetMode.BestDecayHits or Rules.TargetMode.EliteDecay
+                 or Rules.TargetMode.RareDecay or Rules.TargetMode.UniqueDecay;
 
         // ---- compiled expression cache (not serialized) ----
 

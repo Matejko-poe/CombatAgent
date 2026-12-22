@@ -44,6 +44,8 @@ How much to trust each fact is marked:
     "AppliesTo": "All|Normal|Elite",
     "TargetWeightBonus": 0,              // >0 raises the targeting score of monsters where the condition is true
     "AimLerp": 1.0, "AimPullback": 0.0,  // aim point shift toward the player (thrown skills)
+    "AimMode": "Entity|Lead",            // Lead = aim where the monster walks to; written only when not Entity
+    "AimDelayMs": 250, "TravelSpeed": 0, "MaxLead": 30,  // Lead only: ms until release, grid units/s (0 = instant), cap in grid units
     "Shape": "None|Line|Cone|CircleSelf|CircleTarget|CircleAhead",
     "Length": 40, "Width": 10, "Angle": 90, "Radius": 20,
     "AimObjectPath": "", "MinHits": 0, "EliteWeight": 3 } ] } ] }
@@ -74,7 +76,7 @@ How much to trust each fact is marked:
 
 ## 4. Condition vocabulary (RuleState.cs)
 
-Player: `HasBuff(n)`, `BuffCharges(n)`, `BuffFlaskSlot(n)` (some stacking buffs keep their count here),
+Player: `HasBuff(n)`, `BuffCharges(n)`, `SkillBuffCharges(skill, buff)` (buff owned by that skill via `SourceSkillId2` = `ActorSkill.Id2`; Salvo = `skill_seals`), `BuffFlaskSlot(n)` (some stacking buffs keep their count here),
 `HPPercent`, `ESPercent`, `PowerCharges`.
 
 Target: `TargetIsElite/Rare/Unique/Normal/White/Magic`, `TargetDistance`, `TargetHPPercent` (0..1),
@@ -114,7 +116,7 @@ Cast history: `RecentlyCast(skill, ms)`, `RecentlyCastOn(skill, ms)` (this targe
 Ground effects with no entity: `GroundSlotsFree(skill)` (limit and duration from the skill's stats), `SkillLimit(skill)`, `SkillDurationMs(skill)`, `SkillStat(skill, stat)`, and the manual `GroundCovered(skill, range, durationMs, limit)`, `ActiveGround(skill,
 durationMs, limit)`. Semantics: the newest `limit` placements, each expiring after `durationMs`.
 
-Skill state: `IsChannelling(actionName)` (player is mid-ability and the current action name contains the text; Oil Barrage is `ElectricSpit`, use it so a channel survives spending its own resource: `PowerCharges >= 3 || IsChannelling("ElectricSpit")`), `SkillEquipped(n)`, `SkillCanUse(n)`, `SkillStage(n)`, `SkillUses(n)`,
+Skill state: `SkillInUse(n)` (ActorSkill IsUsing/IsUsingOrCharging; true while idle for Oil Barrage, so do NOT use it to hold a channel. Oil Barrage in Wyvern form shows the action `WyvernSwipe`; hold it with `SkillStage("OilBarragePlayer") > 3`: 3 idle, ~96 peak), `IsChannelling(actionName)` (player is mid-ability and the current action name contains the text; Oil Barrage is `ElectricSpit`, Wyvern Flame Breath is `WyvernFlameBreath`, use it so a channel survives spending its own resource: `PowerCharges >= 3 || IsChannelling("ElectricSpit")`), `SkillEquipped(n)`, `SkillCanUse(n)`, `SkillStage(n)`, `SkillUses(n)`,
 `SkillReleasing(n, releaseStage)`, `MinionSkillReady(path, skill)`, `ShapeHits`, `ShapeScore`.
 
 Target modes: `LogicalTarget`, `BestCluster` (centre of the densest pack), `BestHits` (needs a Shape, picks the
@@ -187,6 +189,9 @@ and Essence Drain, 359–500 ms when the press lands during another animation.
 - Crossbow ammo skills sit at **stage 3 when a reload is due** (`SkillStage(...) == 3`).
 - Grenades: compare `SkillUses` between the three types to rotate. They are thrown short (`AimLerp 0.6`, `AimPullback 80`).
 - Tempest Bell needs a shocked target and `BuffCharges("tempest_bell_combo_tracker") >= 4`. Tempest Flurry is used to apply shock (`TargetShockPct < 40`).
+- Hollow Focus bell (Martial Artist, eaten by Wyvern Devour for power charges): object path
+  `Metadata/Effects/Spells/monk_spectral_bells/spectral_bell` [user]. Object-mode rules only fire when a hostile
+  monster is inside the shape around the object, so the WyvernMartialArtist bell rule uses Radius 60.
 - Debuff names used there: `freezing_mark`, `wet`, `mark_for_death`, `parried`, `frozen`, `curse_elemental_weakness`, `shocked`.
 
 ## 7. Engine behaviour that changes how rules must be written [measured]

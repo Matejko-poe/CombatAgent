@@ -309,6 +309,8 @@ namespace CombatAgent.Features.Targeting
             if (entity.IsDead) return false;
             if (!entity.IsTargetable) return false;
             if (entity.IsHidden) return false;
+            // A held target that turns immune (boss phase) is dropped like a dead one.
+            if (MonsterFilter.CannotBeDamaged(entity)) return false;
 
             try
             {
@@ -325,6 +327,18 @@ namespace CombatAgent.Features.Targeting
             {
                 return false;
             }
+        }
+
+        // Fresh terrain ray from the player to the entity, for rule conditions (TargetVisible).
+        // False when the terrain grid is not readable yet, like every other caller.
+        public bool HasLineOfSightTo(Entity entity)
+        {
+            try
+            {
+                if (entity == null || _gameController?.Player == null) return false;
+                return _lineOfSight.HasLineOfSight(_gameController.Player.GridPos, entity.GridPos);
+            }
+            catch { return false; }
         }
 
         public Entity GetCurrentTarget()

@@ -23,7 +23,11 @@
           "Radius": 20.0,
           "AimObjectPath": "",
           "MinHits": 1,
-          "EliteWeight": 3.0
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -42,7 +46,11 @@
           "Radius": 20.0,
           "AimObjectPath": "",
           "MinHits": 1,
-          "EliteWeight": 3.0
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -61,7 +69,11 @@
           "Radius": 20.0,
           "AimObjectPath": "",
           "MinHits": 1,
-          "EliteWeight": 3.0
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -80,7 +92,11 @@
           "Radius": 20.0,
           "AimObjectPath": "",
           "MinHits": 1,
-          "EliteWeight": 3.0
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -99,7 +115,11 @@
           "Radius": 20.0,
           "AimObjectPath": "OrbOfIce",
           "MinHits": 0,
-          "EliteWeight": 20.0
+          "EliteWeight": 20.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -118,7 +138,11 @@
           "Radius": 20.0,
           "AimObjectPath": "",
           "MinHits": 0,
-          "EliteWeight": 20.0
+          "EliteWeight": 20.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         }
       ]
     },
@@ -129,7 +153,7 @@
       "Rules": [
         {
           "Enabled": true,
-          "Priority": 300,
+          "Priority": 305,
           "SkillName": "WyvernDevourPlayer",
           "Condition": "(TargetMarkedForCull && TargetIsElite && !RecentlyCast(\"WyvernDevourPlayer\", 1000)) && TargetDistance <= 60",
           "TargetMode": "NearestCullMarked",
@@ -137,7 +161,7 @@
           "TargetWeightBonus": 0.0,
           "AimLerp": 1.0,
           "AimPullback": 0.0,
-          "Shape": "None",
+          "Shape": "CircleSelf",
           "Length": 40.0,
           "Width": 10.0,
           "Angle": 90.0,
@@ -145,13 +169,16 @@
           "AimObjectPath": "",
           "MinHits": 0,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
-          "Priority": 290,
+          "Priority": 303,
           "SkillName": "WyvernDevourPlayer",
-          "Condition": "PowerCharges < 3 && NearbyCorpse(12) && !RecentlyCast(\"WyvernDevourPlayer\", 1500)",
+          "Condition": "PowerCharges < 3 && NearbyCorpse(35) && !CastPending(\"WyvernDevourPlayer\") && !RecentlyCast(\"WyvernDevourPlayer\", 500)",
           "TargetMode": "NearestCorpse",
           "AppliesTo": "All",
           "TargetWeightBonus": 0.0,
@@ -165,13 +192,16 @@
           "AimObjectPath": "",
           "MinHits": 0,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
-          "Priority": 289,
+          "Priority": 304,
           "SkillName": "WyvernDevourPlayer",
-          "Condition": "(TargetMarkedForCull && PowerCharges < 3 && !RecentlyCast(\"WyvernDevourPlayer\", 1500)) && TargetDistance <= 60",
+          "Condition": "(TargetMarkedForCull && PowerCharges < 3 && !CastPending(\"WyvernDevourPlayer\") && !RecentlyCast(\"WyvernDevourPlayer\", 500)) && TargetDistance <= 60",
           "TargetMode": "NearestCullMarked",
           "AppliesTo": "All",
           "TargetWeightBonus": 0.0,
@@ -185,27 +215,10 @@
           "AimObjectPath": "",
           "MinHits": 0,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
-        },
-        {
-          "Enabled": true,
-          "Priority": 295,
-          "SkillName": "OilBarragePlayer",
-          "Condition": "((PowerCharges >= 3 || RecentlyCast(\"OilBarragePlayer\", 2000) || (IsChannelling(\"ElectricSpit\") && HasBuff(\"channelling_seconds\")))) && TargetDistance <= 60",
-          "TargetMode": "LogicalTarget",
-          "AppliesTo": "Elite",
-          "TargetWeightBonus": 0.0,
-          "AimLerp": 1.0,
-          "AimPullback": 0.0,
-          "Shape": "None",
-          "Length": 40.0,
-          "Width": 10.0,
-          "Angle": 90.0,
-          "Radius": 20.0,
-          "AimObjectPath": "",
-          "MinHits": 0,
-          "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -226,6 +239,8 @@
           "MinHits": 1,
           "EliteWeight": 3.0,
           "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
           "CanInterrupt": true
         },
         {
@@ -246,7 +261,10 @@
           "AimObjectPath": "",
           "MinHits": 0,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -266,7 +284,10 @@
           "AimObjectPath": "",
           "MinHits": 0,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -286,7 +307,10 @@
           "AimObjectPath": "",
           "MinHits": 1,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -306,7 +330,10 @@
           "AimObjectPath": "",
           "MinHits": 1,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -326,27 +353,10 @@
           "AimObjectPath": "",
           "MinHits": 1,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
-        },
-        {
-          "Enabled": true,
-          "Priority": 294,
-          "SkillName": "OilBarragePlayer",
-          "Condition": "((PowerCharges >= 3 || RecentlyCast(\"OilBarragePlayer\", 2000) || (IsChannelling(\"ElectricSpit\") && HasBuff(\"channelling_seconds\"))) && NearbyMonsters(40) >= 2) && TargetDistance <= 60",
-          "TargetMode": "BestCluster",
-          "AppliesTo": "Elite",
-          "TargetWeightBonus": 0.0,
-          "AimLerp": 1.0,
-          "AimPullback": 0.0,
-          "Shape": "None",
-          "Length": 40.0,
-          "Width": 10.0,
-          "Angle": 90.0,
-          "Radius": 20.0,
-          "AimObjectPath": "",
-          "MinHits": 0,
-          "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -366,7 +376,10 @@
           "AimObjectPath": "",
           "MinHits": 1,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
           "Enabled": true,
@@ -386,7 +399,10 @@
           "AimObjectPath": "",
           "MinHits": 0,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         }
       ]
     },
@@ -397,9 +413,109 @@
       "Rules": [
         {
           "Enabled": true,
-          "Priority": 296,
-          "SkillName": "FerociousRoarPlayer",
-          "Condition": "!RecentlyCast(\"FerociousRoarPlayer\", 1000) && TargetDistance <= 60",
+          "Priority": 302,
+          "SkillName": "WyvernDevourPlayer",
+          "Condition": "PowerCharges < 3 && NearbyObjectCount(\"monk_spectral_bells/spectral_bell\", 40) > 0 && !CastPending(\"WyvernDevourPlayer\") && !RecentlyCast(\"WyvernDevourPlayer\", 500)",
+          "TargetMode": "LogicalTarget",
+          "AppliesTo": "All",
+          "TargetWeightBonus": 0.0,
+          "AimLerp": 1.0,
+          "AimPullback": 0.0,
+          "Shape": "CircleTarget",
+          "Length": 40.0,
+          "Width": 10.0,
+          "Angle": 90.0,
+          "Radius": 60.0,
+          "AimObjectPath": "monk_spectral_bells/spectral_bell",
+          "MinHits": 0,
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
+        }
+      ]
+    },
+    {
+      "Name": "WMA - Endgame: channels, Thrill of the Kill, Oil Barrage, Flame Breath, Roar, Pounce",
+      "Enabled": true,
+      "LocationFilter": "",
+      "Rules": [
+        {
+          "Enabled": true,
+          "Priority": 400,
+          "SkillName": "OilBarragePlayer",
+          "Condition": "SkillStage(\"OilBarragePlayer\") > 3 || IsChannelling(\"ElectricSpit\")",
+          "TargetMode": "LogicalTarget",
+          "AppliesTo": "All",
+          "TargetWeightBonus": 0.0,
+          "AimLerp": 1.0,
+          "AimPullback": 0.0,
+          "Shape": "None",
+          "Length": 40.0,
+          "Width": 10.0,
+          "Angle": 90.0,
+          "Radius": 20.0,
+          "AimObjectPath": "",
+          "MinHits": 0,
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false,
+          "NoAim": true
+        },
+        {
+          "Enabled": true,
+          "Priority": 399,
+          "SkillName": "WyvernFlameBreathPlayer",
+          "Condition": "IsChannelling(\"WyvernFlameBreath\")",
+          "TargetMode": "LogicalTarget",
+          "AppliesTo": "All",
+          "TargetWeightBonus": 0.0,
+          "AimLerp": 1.0,
+          "AimPullback": 0.0,
+          "Shape": "None",
+          "Length": 40.0,
+          "Width": 10.0,
+          "Angle": 90.0,
+          "Radius": 20.0,
+          "AimObjectPath": "",
+          "MinHits": 0,
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
+        },
+        {
+          "Enabled": true,
+          "Priority": 310,
+          "SkillName": "WyvernDevourPlayer",
+          "Condition": "(TargetHasBuff(\"shocked\") && (!HasBuff(\"THRILL_BUFF_TODO\") || BuffTimeLeft(\"THRILL_BUFF_TODO\") < 3)) && TargetDistance <= 60",
+          "TargetMode": "NearestCullMarked",
+          "AppliesTo": "All",
+          "TargetWeightBonus": 0.0,
+          "AimLerp": 1.0,
+          "AimPullback": 0.0,
+          "Shape": "None",
+          "Length": 40.0,
+          "Width": 10.0,
+          "Angle": 90.0,
+          "Radius": 20.0,
+          "AimObjectPath": "",
+          "MinHits": 0,
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
+        },
+        {
+          "Enabled": true,
+          "Priority": 298,
+          "SkillName": "OilBarragePlayer",
+          "Condition": "PowerCharges >= 3 && SkillBuffCharges(\"OilBarragePlayer\", \"skill_seals\") >= 6 && TargetDistance <= 20",
           "TargetMode": "LogicalTarget",
           "AppliesTo": "Elite",
           "TargetWeightBonus": 0.0,
@@ -413,27 +529,104 @@
           "AimObjectPath": "",
           "MinHits": 0,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         },
         {
-          "Enabled": false,
-          "Priority": 291,
-          "SkillName": "WyvernDevourPlayer",
-          "Condition": "PowerCharges < 3 && NearbyObjectCount(\"BELL_PATH_TODO\", 40) > 0 && !RecentlyCast(\"WyvernDevourPlayer\", 1500)",
+          "Enabled": true,
+          "Priority": 297,
+          "SkillName": "OilBarragePlayer",
+          "Condition": "PowerCharges >= 3 && SkillBuffCharges(\"OilBarragePlayer\", \"skill_seals\") >= 6 && NearbyMonsters(60) >= 12",
           "TargetMode": "LogicalTarget",
           "AppliesTo": "All",
           "TargetWeightBonus": 0.0,
           "AimLerp": 1.0,
           "AimPullback": 0.0,
-          "Shape": "CircleTarget",
+          "Shape": "None",
           "Length": 40.0,
           "Width": 10.0,
           "Angle": 90.0,
-          "Radius": 5.0,
-          "AimObjectPath": "BELL_PATH_TODO",
+          "Radius": 20.0,
+          "AimObjectPath": "",
           "MinHits": 0,
           "EliteWeight": 3.0,
-          "ReleaseAtAnimationStage": 0
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false,
+          "NoAim": true
+        },
+        {
+          "Enabled": true,
+          "Priority": 296,
+          "SkillName": "WyvernFlameBreathPlayer",
+          "Condition": "(RageIsMaxed && PowerCharges >= 1 && ((TargetIsElite && TargetDistance <= 10) || NearbyMonsters(30) >= 6)) && (SkillBuffCharges(\"OilBarragePlayer\", \"skill_seals\") < 6 || !SkillEquipped(\"OilBarragePlayer\"))",
+          "TargetMode": "LogicalTarget",
+          "AppliesTo": "All",
+          "TargetWeightBonus": 0.0,
+          "AimLerp": 1.0,
+          "AimPullback": 0.0,
+          "Shape": "None",
+          "Length": 40.0,
+          "Width": 10.0,
+          "Angle": 90.0,
+          "Radius": 20.0,
+          "AimObjectPath": "",
+          "MinHits": 0,
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
+        },
+        {
+          "Enabled": true,
+          "Priority": 295,
+          "SkillName": "FerociousRoarMetaPlayer",
+          "Condition": "!RageIsMaxed && NearbyMonsters(30) >= 5",
+          "TargetMode": "LogicalTarget",
+          "AppliesTo": "All",
+          "TargetWeightBonus": 0.0,
+          "AimLerp": 1.0,
+          "AimPullback": 0.0,
+          "Shape": "None",
+          "Length": 40.0,
+          "Width": 10.0,
+          "Angle": 90.0,
+          "Radius": 20.0,
+          "AimObjectPath": "",
+          "MinHits": 0,
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false,
+          "NoAim": true
+        },
+        {
+          "Enabled": true,
+          "Priority": 290,
+          "SkillName": "WolfPouncePlayer",
+          "Condition": "!RecentlyCast(\"WolfPouncePlayer\", 1000) && TargetDistance > 12 && TargetDistance <= 30",
+          "TargetMode": "LogicalTarget",
+          "AppliesTo": "Elite",
+          "TargetWeightBonus": 0.0,
+          "AimLerp": 1.0,
+          "AimPullback": 0.0,
+          "Shape": "None",
+          "Length": 40.0,
+          "Width": 10.0,
+          "Angle": 90.0,
+          "Radius": 20.0,
+          "AimObjectPath": "",
+          "MinHits": 0,
+          "EliteWeight": 3.0,
+          "ReleaseAtAnimationStage": 0,
+          "ReleaseBuff": "",
+          "ReleaseAtBuffCharges": 0,
+          "CanInterrupt": false
         }
       ]
     }

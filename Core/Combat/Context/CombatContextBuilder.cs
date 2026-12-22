@@ -122,7 +122,9 @@ namespace CombatAgent.Core.Combat.Context
                 NearbyDead = nearbyDead,
                 GroundEffects = groundEffects,
                 NearbyObjects = nearbyObjects,
-                NearbyObjectPaths = nearbyObjectPaths,                CastTracker = _castTracker,
+                NearbyObjectPaths = nearbyObjectPaths,
+                SightCheck = _targetSelector.HasLineOfSightTo,
+                CastTracker = _castTracker,
             };
         }
 

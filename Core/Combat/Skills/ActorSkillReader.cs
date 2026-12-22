@@ -48,6 +48,38 @@ namespace CombatAgent.Core.Combat.Skills
             return false;
         }
 
+        // Cooldown charges left, from ExileApi's RemainingUses. Every actor entry with the name is
+        // read and the lowest count wins, so a stale copy never claims a charge. An entry counts
+        // only if it has a cooldown entry behind it: RemainingUses is also 0 for a skill without
+        // one, which IsOnCooldown (false there) tells apart from a skill that is out of charges.
+        // False when no entry has cooldown data (no charges, or nothing readable).
+        public static bool TryGetRemainingUses(Entity player, string name, out int remaining)
+        {
+            remaining = 0;
+            bool found = false;
+            try
+            {
+                if (player == null || string.IsNullOrEmpty(name)) return false;
+                if (!player.TryGetComponent<Actor>(out var actor) || actor.ActorSkills == null) return false;
+                foreach (var a in actor.ActorSkills)
+                {
+                    if (a == null || a.Name != name) continue;
+                    int uses = a.RemainingUses;
+                    if (uses <= 0 && !a.IsOnCooldown) continue;
+                    if (!found || uses < remaining) remaining = Math.Max(0, uses);
+                    found = true;
+                }
+            }
+            catch { return false; }
+            return found;
+        }
+
+        // Cooldown charges left as the game reports them (RemainingUses); int.MaxValue for a skill
+        // without cooldown charges. Presses are not subtracted: a use can be free (no charge
+        // taken), so the game's count is the only one trusted.
+        public static int ChargesLeft(Entity player, string name) =>
+            TryGetRemainingUses(player, name, out var left) ? left : int.MaxValue;
+
         // Skill stats (BaseLimit, SkillEffectDuration, ...) as the game computes them for the
         // socketed gem and supports. Duplicate actor entries exist, so the entry with the most
         // stats is used. Cached ~500 ms per skill because rules are evaluated every tick.

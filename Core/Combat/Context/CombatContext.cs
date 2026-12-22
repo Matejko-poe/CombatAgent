@@ -44,6 +44,8 @@ namespace CombatAgent.Core.Combat.Context
         // Path of each entity in NearbyObjects, same index. Cached by the builder because
         // Entity.Path never changes and a substring scan per entity per tick is not free.
         public IReadOnlyList<string> NearbyObjectPaths { get; init; }
+        // Terrain line-of-sight query from the player, for RuleState.TargetVisible.
+        public System.Func<Entity, bool> SightCheck { get; init; }
         // Per-target cast history — shared across ticks via CombatContextBuilder
         public CastTracker CastTracker { get; init; }
 
@@ -63,6 +65,12 @@ namespace CombatAgent.Core.Combat.Context
             TargetMode.FrozenNearElite       => PickFrozenNearElite(),
             TargetMode.BetweenFrozenAndElite => PickFrozenNearElite(),
             TargetMode.DashTarget            => PickDashTarget(),
+            TargetMode.HighestDecay          => PickHighestDecay(),
+            TargetMode.BestDecayHits         => PickHighestDecay(),
+            TargetMode.EliteDecay            => PickHighestDecay(eliteOnly: true),
+            TargetMode.RareDecay             => PickHighestDecay(rarity: MonsterRarity.Rare),
+            TargetMode.UniqueDecay           => PickHighestDecay(rarity: MonsterRarity.Unique),
+            TargetMode.Self                  => Player,
             _                         => LogicalTarget,
         };
 
@@ -86,6 +94,51 @@ namespace CombatAgent.Core.Combat.Context
                 if (dSq < minSq || dSq >= bestSq) continue;
                 best = e;
                 bestSq = dSq;
+            }
+            return best;
+        }
+
+        // ---- Decay: monster carrying the most decay ----
+
+        // Decay on a monster lives in its stats (CurrentDecay). The decay_tracker buff only marks
+        // that decay is present and carries no amount.
+        public static int GetDecay(Entity e)
+        {
+            if (e == null) return 0;
+            try { return e.Stats != null && e.Stats.TryGetValue(GameStat.CurrentDecay, out var v) ? v : 0; }
+            catch { return 0; }
+        }
+
+        // Live hostile monsters carrying any decay (aim candidates for BestDecayHits).
+        public List<Entity> DecayedMonsters()
+        {
+            var list = new List<Entity>();
+            if (NearbyAlive == null) return list;
+            foreach (var e in NearbyAlive)
+                if (e != null && IsHostileMonster(e) && GetDecay(e) > 0) list.Add(e);
+            return list;
+        }
+
+        // Live hostile monster with the highest CurrentDecay, or null when none has any.
+        // eliteOnly keeps Rare + Unique; rarity keeps exactly that rarity.
+        // Only monsters within the decay skill's cast range (DecayModel.CastRange) are picked.
+        public Entity PickHighestDecay(bool eliteOnly = false, MonsterRarity? rarity = null)
+        {
+            if (NearbyAlive == null) return null;
+            Entity best = null;
+            int bestDecay = 0;
+            float rangeSq = DecayModel.CastRange * DecayModel.CastRange;
+            var origin = Player?.GridPos;
+            foreach (var e in NearbyAlive)
+            {
+                if (e == null || !IsHostileMonster(e)) continue;
+                if (eliteOnly && e.Rarity != MonsterRarity.Rare && e.Rarity != MonsterRarity.Unique) continue;
+                if (rarity.HasValue && e.Rarity != rarity.Value) continue;
+                if (origin.HasValue && Vector2.DistanceSquared(origin.Value, e.GridPos) > rangeSq) continue;
+                int d = GetDecay(e);
+                if (d <= bestDecay) continue;
+                best = e;
+                bestDecay = d;
             }
             return best;
         }
