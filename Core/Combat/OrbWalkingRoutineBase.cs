@@ -26,6 +26,7 @@ namespace CombatAgent.Core.Combat
 
             // Release any click-mode key whose press window has elapsed.
             SkillHandler.ProcessPendingInput();
+            RefreshSkillBarPeriodically(evt.IsActive);
 
             // Slots can swap their skill at runtime (crossbow ammo: the same slots become
             // PermafrostBoltsPlayer or FragmentationRoundsPlayer). Re-read the bar ~10x/s so

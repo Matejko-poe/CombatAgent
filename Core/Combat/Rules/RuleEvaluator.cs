@@ -60,6 +60,8 @@ namespace CombatAgent.Core.Combat.Rules
 
                 var shape = rule.GetShape();
                 bool objectMode = shape != SkillShape.None && !string.IsNullOrWhiteSpace(rule.AimObjectPath.Value);
+                bool decayHitsMode = !objectMode && shape != SkillShape.None && shape != SkillShape.CircleSelf
+                    && string.Equals(rule.TargetMode.Value, nameof(TargetMode.BestDecayHits), System.StringComparison.OrdinalIgnoreCase);
 
                 // Which skill this rule would press. Normal rules name exactly one. Object rules
                 // (detonating a crystal) may list several or leave it blank, because the crystal
@@ -75,7 +77,10 @@ namespace CombatAgent.Core.Combat.Rules
                     chosenSkill = rule.SkillName.Value;
                     if (!IsUsable(skills, chosenSkill))
                     {
-                        if (skills.Any(k => k.Name == chosenSkill)) Note(rule, "skill not usable (cooldown/mana/charges)");
+                        if (skills.Any(k => k.Name == chosenSkill))
+                            Note(rule, GloryReader.IsGlorySkill(_player, chosenSkill)
+                                ? "skill not usable: " + GloryReader.Describe(_player, chosenSkill)
+                                : "skill not usable (cooldown/mana/charges)");
                         continue;
                     }
                 }
@@ -85,6 +90,7 @@ namespace CombatAgent.Core.Combat.Rules
                 Entity shapedAim = null;
                 ruleState.ShapeHits = 0;
                 ruleState.ShapeScore = 0f;
+                ruleState.ShapeKills = 0;
                 if (shape != SkillShape.None)
                 {
                     var spec = rule.GetShapeSpec();
@@ -100,6 +106,37 @@ namespace CombatAgent.Core.Combat.Rules
                         (aim, hits, score) = ShapeGeometry.FindBestAim(
                             spec, origin, ShapeGeometry.HostileMonsters(context.NearbyAlive), null, candidates);
                         if (aim == null) continue;
+                    }
+                    else if (decayHitsMode)
+                    {
+                        // Only a monster carrying decay can be detonated; every hostile monster
+                        // in the blast counts as a hit (it takes the damage and the decay).
+                        var decayed = context.DecayedMonsters();
+                        if (decayed.Count == 0) { Note(rule, "no monster with decay"); continue; }
+                        var hostiles = ShapeGeometry.HostileMonsters(context.NearbyAlive);
+
+                        // The Condition filters aim candidates (each judged as the target, with its
+                        // own ShapeHits), so "TargetDecayPct >= 70" picks the best-hits monster among
+                        // those over the threshold instead of vetoing the rule when the best-hits
+                        // one is under it.
+                        var passing = new List<Entity>();
+                        foreach (var cand in decayed)
+                        {
+                            ruleState.SetTargetOverride(cand);
+                            (ruleState.ShapeHits, ruleState.ShapeScore) =
+                                ShapeGeometry.Count(spec, origin, cand.GridPos, hostiles);
+                            if (rule.TryEvaluate(ruleState, out bool ok) && ok) passing.Add(cand);
+                        }
+                        ruleState.SetTargetOverride(null);
+                        if (passing.Count == 0) { Note(rule, "no decayed monster passes condition"); continue; }
+
+                        // Best aim = most monsters in the blast that are ready to die (DecayModel:
+                        // their decay with neighbours, resistance and burn reaches their rarity's
+                        // Decay Per HP; elites weighted by EliteWeight), then most hits, then nearest.
+                        int kills;
+                        (aim, hits, score, kills) = BestDecayAim(spec, origin, hostiles, passing, context.NearbyAlive);
+                        ruleState.ShapeKills = kills;
+                        if (aim == null) { Note(rule, "no decayed monster in range"); continue; }
                     }
                     else
                     {
@@ -119,7 +156,7 @@ namespace CombatAgent.Core.Combat.Rules
                 ruleState.SetTargetOverride(null);
                 if (System.Enum.TryParse<TargetMode>(rule.TargetMode.Value, out var tm) && IsStrictMode(tm))
                 {
-                    presetAim = context.ResolveTarget(tm);
+                    presetAim = decayHitsMode ? shapedAim : context.ResolveTarget(tm);
                     if (presetAim == null) { Note(rule, "no monster matches target mode"); continue; }
                     ruleState.SetTargetOverride(presetAim);
                 }
@@ -157,11 +194,54 @@ namespace CombatAgent.Core.Combat.Rules
             return null;
         }
 
+        private static (Entity aim, int hits, float score, int kills) BestDecayAim(
+            in ShapeSpec spec, System.Numerics.Vector2 origin, List<Entity> hostiles,
+            List<Entity> candidates, IReadOnlyList<Entity> nearby)
+        {
+            // Readiness per monster once per evaluation, not once per candidate blast.
+            var ready = new Dictionary<long, bool>();
+            bool IsReady(Entity m)
+            {
+                if (!ready.TryGetValue(m.Address, out var r))
+                    ready[m.Address] = r = DecayModel.IsReady(m, nearby);
+                return r;
+            }
+
+            Entity best = null;
+            int bestHits = 0, bestKills = 0;
+            float bestKillScore = -1f, bestScore = 0f, bestDist = float.MaxValue;
+            foreach (var cand in candidates)
+            {
+                if (cand == null) continue;
+                var aimPos = cand.GridPos;
+                float dist = System.Numerics.Vector2.Distance(origin, aimPos);
+                if (spec.Shape == SkillShape.CircleTarget && spec.Length > 0f && dist > spec.Length) continue;
+
+                int hits = 0, kills = 0;
+                float score = 0f, killScore = 0f;
+                foreach (var m in hostiles)
+                {
+                    if (m == null || !ShapeGeometry.Contains(spec, origin, aimPos, m.GridPos)) continue;
+                    float w = m.Rarity == MonsterRarity.Rare || m.Rarity == MonsterRarity.Unique ? spec.EliteWeight : 1f;
+                    hits++;
+                    score += w;
+                    if (IsReady(m)) { kills++; killScore += w; }
+                }
+                bool better = killScore > bestKillScore
+                              || (killScore == bestKillScore && (score > bestScore || (score == bestScore && dist < bestDist)));
+                if (!better) continue;
+                best = cand; bestHits = hits; bestScore = score; bestKills = kills; bestKillScore = killScore; bestDist = dist;
+            }
+            return (best, bestHits, bestScore, bestKills);
+        }
+
         internal static bool IsStrictMode(TargetMode m) =>
             m == TargetMode.ContagionNeedsDrain || m == TargetMode.DrainNeedsContagion || m == TargetMode.FreshClearShot ||
             m == TargetMode.NearestPrimed || m == TargetMode.NearestCullMarked || m == TargetMode.NearestMarkDebuff ||
             m == TargetMode.FrozenNearElite || m == TargetMode.BetweenFrozenAndElite ||
-            m == TargetMode.DashTarget;
+            m == TargetMode.DashTarget || m == TargetMode.HighestDecay ||
+            m == TargetMode.BestDecayHits || m == TargetMode.EliteDecay ||
+            m == TargetMode.RareDecay || m == TargetMode.UniqueDecay;
 
         private Entity _player;
 
@@ -171,9 +251,24 @@ namespace CombatAgent.Core.Combat.Rules
             if (skill == null) return false;
             if (HeldSkillActive && name == HeldSkill) return true;
             // The bar's copy can claim usable while the live actor entries are on cooldown.
-            // Cooldown charges are tracked by the plugin (ExileApi's cooldown read is broken).
+            // Cooldown charges come from ExileApi's RemainingUses.
             return skill.CanUse && !ActorSkillReader.AnyOnCooldown(_player, name)
-                   && ChargeTracker.Available(_player, name) > 0;
+                   && ActorSkillReader.ChargesLeft(_player, name) > 0
+                   && GloryUsable(name);
+        }
+
+        // Glory skills: ExileApi's CanBeUsed ignores glory. Usable when the equipped set's copy has
+        // enough, or (Glory Weapon Swap on) the other set's copy does - the routine swaps first.
+        private bool GloryUsable(string name)
+        {
+            var infos = GloryReader.Read(_player, name);
+            if (infos.Count == 0) return true;
+            int active = GloryReader.ActiveSet(_player);
+            foreach (var i in infos)
+                if (i.Ready && (active == 0 || i.Set == active)) return true;
+            bool swapOn = CombatAgent.Instance?.Settings?.Combat?.GloryWeaponSwap?.Value == true;
+            return swapOn && System.Environment.TickCount64 >= GloryReader.SwapBlockedUntilMs
+                   && GloryReader.SwapTargetSet(_player, name) != 0;
         }
 
         // Skill for an Aim Object Path rule. A listed name wins in list order. A blank name means

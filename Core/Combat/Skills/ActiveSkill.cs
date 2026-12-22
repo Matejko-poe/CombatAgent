@@ -34,6 +34,13 @@ namespace CombatAgent.Core.Combat.Skills
         [Menu("Use Click Instead of Hold", "If enabled, skill will be activated with a click instead of being held down")]
         public ToggleNode UseClick { get; set; } = new ToggleNode(false);
 
+        [Menu("Aim Point", "Where on the monster this skill aims. Default = Combat > Aim Point. Feet = the monster's ground position (ground-targeted circles, grenades). Body Centre = middle of its body (projectiles)")]
+        public ListNode AimPoint { get; set; } = new ListNode
+        {
+            Values = new System.Collections.Generic.List<string>(Combat.Skills.AimPoint.SkillChoices),
+            Value = Combat.Skills.AimPoint.Default,
+        };
+
         [Menu("Additional Delay (ms)", "Extra delay to add between skill uses")]
         public RangeNode<int> ExtraDelay { get; set; } = new(0, 0, 5000);
 

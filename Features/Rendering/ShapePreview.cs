@@ -128,19 +128,18 @@ namespace CombatAgent.Features.Rendering
             }
         }
 
-        // ---- Range overlay -------------------------------------------------------------------
+        // ---- Range overlay ----
         // Each range slider is watched: when its value changes (you are dragging it) the matching
         // ring is drawn on the ground around the player for RANGE_SHOW_MS after the last change.
-        // "Show Range Circles" keeps all of them on. Ranges are grid distances and the
-        // game measures them as a circle, so a ring (an ellipse in the isometric view) is the
-        // true area - a square would not match what is scanned.
+        // "Show Range Circles" keeps all of them on. Ranges are grid distances measured as a circle,
+        // so a ring (an ellipse in the isometric view) is the true area.
         private const long RANGE_SHOW_MS = 2000;
 
         private sealed class Watched
         {
             public float Last = float.NaN;
             public long ChangedAt;
-            public bool Changed;   // false until the first real change (no overflow trick)
+            public bool Changed;   // false until the first real change
         }
         private readonly Watched _wScan = new(), _wMax = new(), _wCombo = new(), _wPack = new(), _wCombat = new();
 
@@ -156,11 +155,12 @@ namespace CombatAgent.Features.Rendering
         {
             bool always = root.ShowRangeCircles.Value;
             var t = root.Targeting; var c = root.Combat;
-            bool scan = Touched(_wScan, t.ScanRadius.Value) || always;
-            bool max = Touched(_wMax, t.MaxTargetRange.Value) || always;
-            bool combo = Touched(_wCombo, c.ComboRange.Value) || always;
-            bool pack = Touched(_wPack, c.ElitePackRadius.Value) || always;
-            bool combat = Touched(_wCombat, c.CombatRange.Value) || always;
+            // Touched runs for every slider every frame so each keeps tracking its last value.
+            bool scan = Touched(_wScan, t.ScanRadius.Value) | always;
+            bool max = Touched(_wMax, t.MaxTargetRange.Value) | always;
+            bool combo = Touched(_wCombo, c.ComboRange.Value) | always;
+            bool pack = Touched(_wPack, c.ElitePackRadius.Value) | always;
+            bool combat = Touched(_wCombat, c.CombatRange.Value) | always;
             if (!(scan || max || combo || pack || combat)) return;
 
             var origin = player.GridPos;
@@ -172,7 +172,6 @@ namespace CombatAgent.Features.Rendering
                 var pts = new List<Vector2>();
                 ShapeGeometry.AddCircle(pts, origin, radius);
                 DrawPoly(g, project, pts, z, col, 2f);
-                // label on the ring, straight "down" the screen from the player
                 var lp = project(new Vector3((origin + new Vector2(radius, -radius) * 0.7071f).GridToWorld(), z));
                 if (lp != Vector2.Zero) g.DrawText($"{name} {radius:0.#}", lp, col);
                 g.DrawText($"{name}: {radius:0.#} grid", new Vector2(10, 520 + 20 * row++), col);
@@ -187,11 +186,11 @@ namespace CombatAgent.Features.Rendering
             {
                 // Combat Range is not a distance in the world: it is how many screen pixels the
                 // cursor may be from a monster for the agent to count it as "on target".
-                var mp = ExileCore2.Input.MousePosition;
-                var win = _gc.Window?.GetWindowRectangleTimeCache;
-                var rel = win == null ? mp : mp - new Vector2(win.Value.X, win.Value.Y);
-                g.DrawCircle(rel, c.CombatRange.Value, Color.FromArgb(230, 255, 255, 80), 2f);
-                g.DrawText($"Combat Range: {c.CombatRange.Value:0.#} px (around cursor)", new Vector2(10, 520 + 20 * row++), Color.FromArgb(230, 255, 255, 80));
+                // Input.MousePosition is in the same window space as WorldToScreen (IsCursorAt
+                // compares the two directly), so it is drawn as is.
+                var col = Color.FromArgb(230, 255, 255, 80);
+                g.DrawCircle(ExileCore2.Input.MousePosition, c.CombatRange.Value, col, 2f);
+                g.DrawText($"Combat Range: {c.CombatRange.Value:0.#} px (around cursor)", new Vector2(10, 520 + 20 * row++), col);
             }
         }
 

@@ -88,24 +88,13 @@ namespace CombatAgent.Core.Combat
             }
         }
 
-        private long _lastBarRefreshMs;
-
         protected virtual void HandleTick(TickEvent evt)
         {
             if (!CanExecute || IsDisposed) return;
 
             // Release any click-mode key whose press window has elapsed.
             SkillHandler.ProcessPendingInput();
-
-            // Slots can change their skill at runtime (crossbow ammo swap turns the same slots into
-            // PermafrostBoltsPlayer or FragmentationRoundsPlayer). Re-read the bar a few times a
-            // second so SkillEquipped(...) and the key table follow the bar. Cheap, and a no-op
-            // for the settings list unless the set of skills changed.
-            if (evt.IsActive && Environment.TickCount64 - _lastBarRefreshMs >= 100)
-            {
-                _lastBarRefreshMs = Environment.TickCount64;
-                try { RefreshSkills(); } catch { }
-            }
+            RefreshSkillBarPeriodically(evt.IsActive);
             try
             {
                 if (evt.IsActive)
@@ -152,6 +141,22 @@ namespace CombatAgent.Core.Combat
             SkillHandler.Initialize(logReason);
         }
 
+        // Slots can change their skill at runtime (crossbow ammo turns the same slots into
+        // PermafrostBoltsPlayer or FragmentationRoundsPlayer). Re-read the bar ~10x/s while active
+        // so SkillEquipped(...) and the key table follow it. Cheap: the settings list is only
+        // rewritten when the set of skills changed. Called from every HandleTick override.
+        private const long SKILL_BAR_REFRESH_MS = 100;
+        private long _lastBarRefreshMs;
+
+        protected void RefreshSkillBarPeriodically(bool active)
+        {
+            if (!active) return;
+            long now = Environment.TickCount64;
+            if (now - _lastBarRefreshMs < SKILL_BAR_REFRESH_MS) return;
+            _lastBarRefreshMs = now;
+            try { RefreshSkills(); } catch { }
+        }
+
         protected virtual void OnTickActive() { }
 
         protected virtual void HandleTargetChanged(TargetChangedEvent evt)
@@ -177,8 +182,7 @@ namespace CombatAgent.Core.Combat
 
         protected bool IsCursorOnTarget(EntityInfo target)
         {
-            var targetPos = target.ScreenPos;
-            return IsCursorAt(targetPos, CombatAgent.Instance.Settings.Combat.CombatRange.Value);
+            return IsCursorAt(target.ScreenPos, CombatAgent.Instance.Settings.Combat.CombatRange.Value);
         }
 
         protected static bool HumanLikeMouse =>
@@ -228,8 +232,8 @@ namespace CombatAgent.Core.Combat
         }
 
         // Keeps the cursor inside the game window (window-relative coordinates, same space as
-        // Camera.WorldToScreen). A monster near the screen edge, or one just off it, would
-        // otherwise drag the cursor out of the game - onto another monitor or the desktop.
+        // Camera.WorldToScreen). A monster near the screen edge, or just off it, would otherwise
+        // drag the cursor out of the game - onto another monitor or the desktop.
         protected static Vector2 ClampToWindow(Vector2 pos)
         {
             var mouse = CombatAgent.Instance?.Settings?.Mouse;

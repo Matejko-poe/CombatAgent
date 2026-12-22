@@ -19,7 +19,8 @@ namespace CombatAgent.Features.Targeting.EntityInformation
     {
         // CannotBeDamaged is a stats-dictionary read, the dearest part of the check, and this runs
         // for every nearby monster every tick. Cache the answer briefly per entity.
-        private const long CacheMs = 500;
+        // Short enough that a boss turning immune for a phase is dropped within a few ticks.
+        private const long CacheMs = 200;
         private static readonly Dictionary<long, (long at, bool immune)> _immuneCache = new();
 
         public static bool IsCountable(Entity e)

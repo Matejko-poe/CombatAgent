@@ -71,6 +71,8 @@ namespace CombatAgent
                     _isToggled = false;
                 };
 
+                FillProfileList();
+
                 _routineSelector = new CombatRoutineSelector(GameController);
                 _shapePreview = new Features.Rendering.ShapePreview(GameController);
 
@@ -107,6 +109,30 @@ namespace CombatAgent
             {
                 DebugWindow.LogError($"[{Name}] Failed to initialize: {ex.Message}");
                 return false;
+            }
+        }
+
+        // Fills Rules > Active Profile straight from the Profiles folder at load. Until now
+        // only GenericRoutine filled it, and that routine is built in Tick() once a player
+        // exists. On character select, or with another strategy selected, the dropdown
+        // held only the saved value. GenericRoutine still refreshes it on every area change
+        // and on Reload Profile From Disk.
+        private void FillProfileList()
+        {
+            try
+            {
+                var dir = System.IO.Path.Combine(PluginDirectory, "Profiles");
+                var names = new Core.Combat.Rules.ProfileManager(dir).GetProfileNames();
+                if (names.Count == 0) return;   // keep the saved value rather than blank it
+
+                var active = Settings.Rules.ActiveProfile;
+                active.Values = names;
+                if (!names.Contains(active.Value))
+                    active.Value = names[0];
+            }
+            catch (Exception ex)
+            {
+                DebugWindow.LogError($"[{Name}] Could not list profiles: {ex.Message}");
             }
         }
 

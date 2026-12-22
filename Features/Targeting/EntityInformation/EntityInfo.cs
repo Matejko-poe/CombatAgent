@@ -25,10 +25,9 @@ namespace CombatAgent.Features.Targeting.EntityInformation
         public Vector2 GridPos => _entity?.GridPos ?? Vector2.Zero;
         public float Distance => _entity?.DistancePlayer ?? float.MaxValue;
 
-        // Aim at the middle of the body, not the feet: Pos is the ground point, so the cursor
-        // used to land under the monster and projectiles passed below it.
+        // Where the cursor goes on this monster: Combat > Aim Point (feet or body centre).
         public Vector2 ScreenPos => _entity != null ?
-            _gameController.IngameState.Camera.WorldToScreen(_entity.BoundsCenterPos) :
+            _gameController.IngameState.Camera.WorldToScreen(Core.Combat.Skills.AimPoint.WorldPos(_entity)) :
             Vector2.Zero;
 
         public bool IsValid => _entity?.IsValid ?? false;

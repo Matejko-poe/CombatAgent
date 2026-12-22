@@ -3,6 +3,7 @@ using ExileCore2.Shared.Nodes;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 
@@ -22,6 +23,9 @@ namespace CombatAgent.Core.Combat.Rules
 
         private static readonly List<string> ShapeValues =
             new() { "None", "Line", "Cone", "CircleSelf", "CircleTarget", "CircleAhead" };
+
+        private static readonly List<string> AimModeValues =
+            new() { "Entity", "Lead" };
 
         public ProfileManager(string profilesDir)
         {
@@ -93,6 +97,10 @@ namespace CombatAgent.Core.Combat.Rules
                         ReleaseAtBuffCharges = new RangeNode<int>(rDto.ReleaseAtBuffCharges, 0, 100),
                         CanInterrupt      = new ToggleNode(rDto.CanInterrupt),
                         NoAim             = new ToggleNode(rDto.NoAim),
+                        AimMode           = new ListNode { Values = new List<string>(AimModeValues), Value = rDto.AimMode ?? "Entity" },
+                        AimDelayMs        = new RangeNode<int>(rDto.AimDelayMs, 0, 3000),
+                        TravelSpeed       = new RangeNode<float>(rDto.TravelSpeed, 0f, 1000f),
+                        MaxLead           = new RangeNode<float>(rDto.MaxLead, 0f, 200f),
                     });
                 }
 
@@ -154,6 +162,10 @@ namespace CombatAgent.Core.Combat.Rules
                         ReleaseAtBuffCharges = r.ReleaseAtBuffCharges.Value,
                         CanInterrupt      = r.CanInterrupt.Value,
                         NoAim             = r.NoAim.Value,
+                        AimMode           = r.AimMode.Value,
+                        AimDelayMs        = r.AimDelayMs.Value,
+                        TravelSpeed       = r.TravelSpeed.Value,
+                        MaxLead           = r.MaxLead.Value,
                     }).ToList(),
                 }).ToList(),
             };
@@ -231,6 +243,17 @@ namespace CombatAgent.Core.Combat.Rules
             // Written only when on, so saving does not add the field to every rule of every profile.
             [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
             public bool   NoAim             { get; set; }
+
+            // Leading moving targets. Like NoAim, written only when they differ from the defaults,
+            // so profiles that never use Lead stay as they are on disk.
+            [DefaultValue("Entity"), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public string AimMode           { get; set; } = "Entity";
+            [DefaultValue(250), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public int    AimDelayMs        { get; set; } = 250;
+            [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public float  TravelSpeed       { get; set; }
+            [DefaultValue(30f), JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public float  MaxLead           { get; set; } = 30f;
         }
     }
 }

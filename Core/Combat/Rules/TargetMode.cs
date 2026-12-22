@@ -29,5 +29,30 @@
         // Nearest live monster at least DashMinRange (25) from the player. Strict. For dash skills
         // whose payoff needs distance (Viper Strike only triggers Virulent Burst when it dashes).
         DashTarget,
+
+        // Live hostile monster carrying the most Decay (GameStat.CurrentDecay). Strict: no monster
+        // with any decay skips the rule, and the Condition reads the picked monster, so
+        // "TargetDecay > 10000" gates on that monster's decay.
+        HighestDecay,
+
+        // Pack detonation (Herald of Chayula active): aims only at monsters carrying decay and
+        // picks the one whose rule Shape (CircleTarget: Radius = blast radius, Length = cast
+        // range) covers the most hostile monsters. Min Hits gates it. Strict, Condition reads
+        // the picked monster. Without a Shape it behaves like HighestDecay.
+        BestDecayHits,
+
+        // Rare/Unique carrying the most decay. Strict. Pair with TargetDecayLethal to pop the
+        // decay only when it kills.
+        EliteDecay,
+
+        // Same as EliteDecay for one rarity only, so rares and uniques can have their own
+        // thresholds (a unique failing its threshold never hides a rare, and the other way round).
+        RareDecay,
+        UniqueDecay,
+
+        // The player's own position: the cursor goes on the character, so a ground-targeted skill
+        // is cast in place without moving (e.g. Shroud). Not strict: the Condition still reads
+        // the logical target.
+        Self,
     }
 }

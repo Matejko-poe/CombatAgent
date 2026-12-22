@@ -309,6 +309,8 @@ namespace CombatAgent.Features.Targeting
             if (entity.IsDead) return false;
             if (!entity.IsTargetable) return false;
             if (entity.IsHidden) return false;
+            // A held target that turns immune (boss phase) is dropped like a dead one.
+            if (MonsterFilter.CannotBeDamaged(entity)) return false;
 
             try
             {

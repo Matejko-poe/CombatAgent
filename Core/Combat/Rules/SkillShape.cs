@@ -151,14 +151,15 @@ namespace CombatAgent.Core.Combat.Rules
             return list;
         }
 
-        // Hostile, living monsters only - friendly minions must not count as hits on an explosion.
+        // Countable monsters only (MonsterFilter: alive, hostile, targetable, not hidden, can be
+        // damaged) - friendly minions and immune monsters must not count as hits on an explosion.
         public static List<Entity> HostileMonsters(IReadOnlyList<Entity> monsters)
         {
             var list = new List<Entity>();
             if (monsters == null) return list;
             foreach (var m in monsters)
             {
-                try { if (m != null && m.IsValid && m.IsAlive && m.IsHostile) list.Add(m); } catch { }
+                try { if (global::CombatAgent.Features.Targeting.EntityInformation.MonsterFilter.IsCountable(m)) list.Add(m); } catch { }
             }
             return list;
         }

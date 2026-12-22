@@ -3,6 +3,7 @@ using ExileCore2.PoEMemory.MemoryObjects;
 using ExileCore2.Shared.Enums;
 using CombatAgent.Core.Combat.Context;
 using CombatAgent.Features.Targeting.EntityInformation;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System;
@@ -41,6 +42,10 @@ namespace CombatAgent.Core.Combat.Rules
         // Usable in conditions, e.g. "ShapeHits >= 4 || (TargetIsElite && ShapeHits >= 1)".
         public int ShapeHits { get; internal set; }
         public float ShapeScore { get; internal set; }
+        // BestDecayHits only: monsters in the chosen blast that are ready to die (DecayModel). Set
+        // after the aim is chosen, so it is 0 while the candidates are being filtered and only
+        // decides at the final check: "TargetDecayReady && ShapeKills >= 2".
+        public int ShapeKills { get; internal set; }
 
         // ---- Player state ----
 
@@ -110,6 +115,29 @@ namespace CombatAgent.Core.Combat.Rules
             catch { return 0; }
         }
 
+        // Charges of a player buff that a specific skill owns: the buff's SourceSkillId2 equals
+        // that skill's ActorSkill.Id2 (any weapon set). For generic buff names shared by several
+        // skills, e.g. Salvo on Oil Barrage: SkillBuffCharges("OilBarragePlayer", "skill_seals") >= 6.
+        // Returns 0 if the skill is not known or no such buff is present.
+        public int SkillBuffCharges(string skillName, string buffName)
+        {
+            var player = _ctx.Player;
+            if (player == null) return 0;
+            try
+            {
+                if (!player.TryGetComponent<Actor>(out var actor) || actor.ActorSkills == null) return 0;
+                var ids = actor.ActorSkills.Where(s => s?.Name == skillName).Select(s => (int)s.Id2).ToHashSet();
+                if (ids.Count == 0) return 0;
+                if (!player.TryGetComponent<Buffs>(out var buffs) || buffs.BuffsList == null) return 0;
+                int best = 0;
+                foreach (var b in buffs.BuffsList)
+                    if (b != null && b.Name == buffName && ids.Contains(b.SourceSkillId2) && b.BuffCharges > best)
+                        best = b.BuffCharges;
+                return best;
+            }
+            catch { return 0; }
+        }
+
         // Seconds left on a player buff, e.g. BuffTimeLeft("freezing_mark_damage_buff") < 3.
         // 0 when the buff is absent, so "< n" is also true for a missing buff. Buffs with no expiry
         // (heralds, auras) report 9999.
@@ -169,6 +197,32 @@ namespace CombatAgent.Core.Combat.Rules
             }
         }
 
+        // True when the current target's metadata path contains the text (case-insensitive).
+        // For monsters that need special handling: TargetPathContains("PlagueBringer").
+        public bool TargetPathContains(string text)
+        {
+            var t = Target;
+            if (t == null || string.IsNullOrEmpty(text)) return false;
+            try { return (t.Path ?? "").Contains(text, StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
+        }
+
+        // Player mana as a percentage 0-100 (100 when it cannot be read). A skill's CanUse does not
+        // reflect mana, so a press without mana is swallowed: gate expensive skills on
+        // "ManaPercent >= 30".
+        public double ManaPercent
+        {
+            get
+            {
+                try
+                {
+                    return _ctx.Player != null && _ctx.Player.TryGetComponent<Life>(out var l)
+                        ? l.MPPercentage * 100.0 : 100.0;
+                }
+                catch { return 100.0; }
+            }
+        }
+
         // Grid distance from the player to the current target. Returns a large value rather
         // than 0 when there is no target, so "TargetDistance <= 25" cannot fire on nothing.
         public double TargetDistance
@@ -214,14 +268,91 @@ namespace CombatAgent.Core.Combat.Rules
             }
         }
 
-        // True when the current target's metadata path contains the text (case-insensitive).
-        // Use it for monsters that need special handling, e.g. TargetPathContains("PlagueBringer").
-        public bool TargetPathContains(string text)
+        // Decay on the target (GameStat.CurrentDecay), 0 when it has none. Pair it with
+        // Target Mode HighestDecay so the Condition reads the monster carrying the most decay.
+        // Use in conditions like: TargetDecay > 10000
+        public int TargetDecay => CombatContext.GetDecay(Target);
+
+        // Decay as a percent of the target's remaining life + energy shield. 100 or more means
+        // detonating it would kill (before resistances / mitigation). 0 with no target.
+        // Use in conditions like: TargetDecayPct >= 100
+        public double TargetDecayPct
         {
-            var t = Target;
-            if (t == null || string.IsNullOrEmpty(text)) return false;
-            try { return (t.Path ?? "").Contains(text, StringComparison.OrdinalIgnoreCase); }
-            catch { return false; }
+            get
+            {
+                var t = Target;
+                if (t == null) return 0;
+                try
+                {
+                    if (!t.TryGetComponent<Life>(out var life)) return 0;
+                    double pool = life.CurHP + life.CurES;
+                    if (pool <= 0) return 0;
+                    return CombatContext.GetDecay(t) * 100.0 / pool;
+                }
+                catch { return 0; }
+            }
+        }
+
+        public bool TargetDecayLethal => TargetDecayPct >= 100;
+
+        // ---- Decay model (Combat > Decay; see DecayModel) ----
+        // TargetDecayRatio = (own + neighbours' decay) x (100 - chaos res)% / (HP left after the
+        // burn look-ahead). TargetDecayReady = the ratio reaches the target rarity's Decay Per HP,
+        // the target can be hurt and it does not burn to death anyway.
+        //   TargetDecayReady && !RecentlyCast("HeraldOfChayulaActivePlayer", 1000)
+        private DecayEval TargetDecayEval => DecayModel.Evaluate(Target, _ctx.NearbyAlive);
+
+        public int TargetDecayTotal => TargetDecayEval.TotalDecay;
+        public int TargetDecayNeighbours => TargetDecayEval.Overlap;
+        public double TargetDecayRatio => TargetDecayEval.Ratio;
+        public bool TargetDecayReady => DecayModel.IsReady(Target, _ctx.NearbyAlive);
+        public bool TargetDiesToBurn => TargetDecayEval.DiesToBurn;
+        public double TargetBurnPerSec
+        {
+            get { var t = Target; return t == null ? 0 : DecayModel.BurnOf(t).perSec; }
+        }
+        public int TargetChaosRes => Target == null ? 0 : DecayModel.ChaosResistance(Target);
+
+        // The decay skill's blast radius and cast range, read from its stats.
+        public double DecayBlastRadius => DecayModel.BlastRadius;
+        public double DecayCastRange => DecayModel.CastRange;
+
+        // True when the target can't be damaged right now (immune phase). Such monsters are already
+        // left out of targeting and counting everywhere; this is for rules on the player itself
+        // or the Self target mode.
+        public bool TargetCannotBeDamaged =>
+            Target != null && global::CombatAgent.Features.Targeting.EntityInformation.MonsterFilter.CannotBeDamaged(Target);
+
+        // ---- Eclipse glory farm ----
+        // Detonations engulf monsters in darkness, which gives darkness, which gives Eclipse glory.
+        // EclipseNeedsGlory: Eclipse is equipped, not active, and no weapon set's copy has enough
+        // glory. TargetCanBeEngulfed: the target is not engulfed yet and can be.
+        //   EclipseNeedsGlory && TargetCanBeEngulfed && TargetDecay > 0
+        public bool EclipseNeedsGlory
+        {
+            get
+            {
+                var d = CombatAgent.Instance?.Settings?.Combat?.Decay;
+                var skill = d?.EclipseSkill?.Value is { Length: > 0 } s ? s : "EclipsePlayer";
+                var buff = d?.EclipseBuff?.Value is { Length: > 0 } b ? b : "eclipse";
+                return SkillEquipped(skill) && global::CombatAgent.Core.Combat.Skills.GloryReader.IsGlorySkill(_ctx.Player, skill)
+                       && !GloryReadyAnySet(skill) && !HasBuff(buff);
+            }
+        }
+
+        public bool TargetCanBeEngulfed
+        {
+            get
+            {
+                var t = Target;
+                if (t?.Stats == null) return false;
+                try
+                {
+                    return !(t.Stats.TryGetValue(GameStat.EngulfedInDarkness, out var a) && a != 0)
+                           && !(t.Stats.TryGetValue(GameStat.CannotBeEngulfedInDarkness, out var c) && c != 0);
+                }
+                catch { return false; }
+            }
         }
 
         public bool TargetHasBuff(string name)
@@ -395,6 +526,17 @@ namespace CombatAgent.Core.Combat.Rules
             float rangeSqf = (float)(range * range);
             return _ctx.NearbyAlive.Count(e =>
                 (e.Rarity == MonsterRarity.Rare || e.Rarity == MonsterRarity.Unique) &&
+                Vector2.DistanceSquared(player.GridPos, e.GridPos) <= rangeSqf);
+        }
+
+        // Magic monsters within range of the player, targeted or not.
+        public int NearbyMagic(double range)
+        {
+            var player = _ctx.Player;
+            if (player == null) return 0;
+            float rangeSqf = (float)(range * range);
+            return _ctx.NearbyAlive.Count(e =>
+                e.Rarity == MonsterRarity.Magic &&
                 Vector2.DistanceSquared(player.GridPos, e.GridPos) <= rangeSqf);
         }
 
@@ -689,6 +831,76 @@ namespace CombatAgent.Core.Combat.Rules
             catch { return 0; }
         }
 
+        // ---- Traps on the ground ----
+        //
+        // Thrown traps hang off the player's Actor.DetachedActions under the throw skill's name
+        // (NullTrapThrowPlayer, ...), with the trap's grid position in DestinationX/Y. Traps thrown
+        // in stealth do not trigger until stealth breaks; these tags time the detonation:
+        //   HasBuff("stealth") && ArmedTraps() >= 1 && (MonstersOnTraps(15) >= 3 || EliteOnTrap(15))
+        // Entries further than TrapScanRange from the player are ignored (left behind / stale).
+        private const float TrapScanRange = 200f;
+
+        internal List<Vector2> TrapPositions() => TrapPositionsOf(_ctx.Player);
+
+        internal static List<Vector2> TrapPositionsOf(ExileCore2.PoEMemory.MemoryObjects.Entity player)
+        {
+            var list = new List<Vector2>();
+            try
+            {
+                if (player == null || !player.TryGetComponent<Actor>(out var actor) || actor.DetachedActions == null) return list;
+                float maxSq = TrapScanRange * TrapScanRange;
+                foreach (var a in actor.DetachedActions)
+                {
+                    var name = a?.Skill?.Name;
+                    if (name == null || !name.EndsWith("TrapThrowPlayer", StringComparison.Ordinal)) continue;
+                    var p = new Vector2(a.DestinationX, a.DestinationY);
+                    if (p == Vector2.Zero || Vector2.DistanceSquared(player.GridPos, p) > maxSq) continue;
+                    list.Add(p);
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        // Traps of the player's currently on the ground.
+        public int ArmedTraps() => TrapPositions().Count;
+
+        // The player's traps within radius of the current target (one thrown trap can place
+        // several). Use to set traps off once enough sit under a boss:
+        //   HasBuff("stealth") && TargetIsElite && TrapsNearTarget(25) >= 3
+        public int TrapsNearTarget(double radius)
+        {
+            var t = Target;
+            if (t == null) return 0;
+            float rSq = (float)(radius * radius);
+            return TrapPositions().Count(p => Vector2.DistanceSquared(p, t.GridPos) <= rSq);
+        }
+
+        // Trap presses (any *TrapThrowPlayer) since the player last entered stealth; 0 out of
+        // stealth. Presses that never cast are taken back. Use to leave stealth after N traps:
+        //   HasBuff("stealth") && StealthTraps() >= 3
+        public int StealthTraps() => global::CombatAgent.Core.Combat.Skills.StealthTrapCounter.Count;
+
+        // Live hostile monsters within radius of any of the player's traps (each counted once).
+        public int MonstersOnTraps(double radius)
+        {
+            var traps = TrapPositions();
+            if (traps.Count == 0) return 0;
+            float rSq = (float)(radius * radius);
+            return _ctx.NearbyAlive.Count(e => traps.Any(p => Vector2.DistanceSquared(p, e.GridPos) <= rSq));
+        }
+
+        // A Rare/Unique stands within radius of one of the player's traps.
+        public bool EliteOnTrap(double radius)
+        {
+            var traps = TrapPositions();
+            if (traps.Count == 0) return false;
+            float rSq = (float)(radius * radius);
+            return _ctx.NearbyAlive.Any(e =>
+                (e.Rarity == MonsterRarity.Rare || e.Rarity == MonsterRarity.Unique) &&
+                traps.Any(p => Vector2.DistanceSquared(p, e.GridPos) <= rSq));
+        }
+
         // True while a press of skillName has not been seen to start casting. A rule uses it
         // to avoid pressing another key over a queued cast.
         public bool CastPending(string skillName) =>
@@ -770,38 +982,78 @@ namespace CombatAgent.Core.Combat.Rules
         public bool SkillEquipped(string name) =>
             _ctx.Skills?.Any(s => s.Name == name) ?? false;
 
-        // Player mana as a percentage 0-100 (100 when it cannot be read). Gate expensive skills on it:
-        // "ManaPercent >= 30". Skill CanUse does not reflect mana, so a press without mana is swallowed.
-        public double ManaPercent
-        {
-            get
-            {
-                try
-                {
-                    return _ctx.Player != null && _ctx.Player.TryGetComponent<ExileCore2.PoEMemory.Components.Life>(out var l)
-                        ? l.MPPercentage * 100.0 : 100.0;
-                }
-                catch { return 100.0; }
-            }
-        }
-
         public bool SkillCanUse(string name)
         {
             var skill = _ctx.Skills?.FirstOrDefault(s => s.Name == name);
             return (skill?.CanUse ?? false)
                 && !global::CombatAgent.Core.Combat.Skills.ActorSkillReader.AnyOnCooldown(_ctx.Player, name)
-                && global::CombatAgent.Core.Combat.Skills.ChargeTracker.Available(_ctx.Player, name) > 0;
+                && global::CombatAgent.Core.Combat.Skills.ActorSkillReader.ChargesLeft(_ctx.Player, name) > 0;
         }
 
-        // Cooldown charges left (ChargeTracker): read from memory, less presses not yet seen
-        // there; falls back to a timer model if the read fails. 0 when the skill is not on the bar;
-        // a skill without a cooldown reports 99.
+        // Cooldown charges left: ExileApi's RemainingUses as the game reports it (a use can be
+        // free, so presses are not subtracted). 0 when the character does not have the skill; a
+        // skill without a cooldown reports 99.
         //   SkillCharges("ConcussiveTrapThrowPlayer") >= 2
+        // Works for any skill the character has, on the bar or not: skills socketed in a meta gem
+        // (Weaver's Trap throws its socketed traps) are not on the bar.
+        //   SkillCharges("FireTrapThrowPlayer") + SkillCharges("PoisonTrapThrowPlayer") > 0
         public int SkillCharges(string name)
         {
-            if (!SkillEquipped(name)) return 0;
-            int n = global::CombatAgent.Core.Combat.Skills.ChargeTracker.Available(_ctx.Player, name);
+            if (!SkillEquipped(name) && !CharacterHasSkill(name)) return 0;
+            int n = global::CombatAgent.Core.Combat.Skills.ActorSkillReader.ChargesLeft(_ctx.Player, name);
             return n == int.MaxValue ? 99 : n;
+        }
+
+        // ---- Glory (Eclipse, War Banner, ...) ----
+        // Each weapon set has its own copy of a glory skill with its own glory. Sets are numbered
+        // as in game: 1 and 2. The skill bar casts the equipped set's copy. A glory skill is only
+        // picked when some copy is ready (the rule engine checks that by itself), and with Glory
+        // Weapon Swap on the routine swaps to the ready set before casting.
+        //   GloryReady("EclipsePlayer")            equipped set's copy is ready
+        //   GloryReadyAnySet("EclipsePlayer")      either set (a swap may come first)
+        //   Glory("WarBannerPlayer", 2) >= 40      set 2's glory
+        //   GloryPct("EclipsePlayer") >= 50        equipped set's glory as % of its maximum
+
+        // Equipped weapon set, 1 or 2 (0 when unreadable).
+        public int ActiveWeaponSet => global::CombatAgent.Core.Combat.Skills.GloryReader.ActiveSet(_ctx.Player);
+
+        public double Glory(string name) => Glory(name, ActiveWeaponSet);
+        public double Glory(string name, int set) =>
+            global::CombatAgent.Core.Combat.Skills.GloryReader.TryGet(_ctx.Player, name, set, out var i) ? i.Glory : 0;
+
+        // Glory needed to cast, after modifiers (VirtualAmountOfGloryRequired). 0 for a non-glory skill.
+        public int GloryRequired(string name) => GloryRequired(name, ActiveWeaponSet);
+        public int GloryRequired(string name, int set) =>
+            global::CombatAgent.Core.Combat.Skills.GloryReader.TryGet(_ctx.Player, name, set, out var i) ? i.Required : 0;
+
+        public double GloryPct(string name) => GloryPct(name, ActiveWeaponSet);
+        public double GloryPct(string name, int set) =>
+            global::CombatAgent.Core.Combat.Skills.GloryReader.TryGet(_ctx.Player, name, set, out var i) && i.Max > 0
+                ? i.Glory * 100.0 / i.Max : 0;
+
+        public bool GloryReady(string name) => GloryReady(name, ActiveWeaponSet);
+        public bool GloryReady(string name, int set) =>
+            global::CombatAgent.Core.Combat.Skills.GloryReader.TryGet(_ctx.Player, name, set, out var i) && i.Ready;
+
+        public bool GloryReadyAnySet(string name) => GloryReady(name, 1) || GloryReady(name, 2);
+
+        // ExileApi's GlorySkillInfo.DecaysIn for the skill's copy, as reported (unit unverified;
+        // the recorder's glory notes print it next to the glory). -1 when the set has no copy.
+        //   GloryReady("EclipsePlayer") && GloryDecaysIn("EclipsePlayer") < 2
+        public double GloryDecaysIn(string name) => GloryDecaysIn(name, ActiveWeaponSet);
+        public double GloryDecaysIn(string name, int set) =>
+            global::CombatAgent.Core.Combat.Skills.GloryReader.TryGet(_ctx.Player, name, set, out var i) ? i.DecaysIn : -1;
+
+        // The character's actor lists a skill by this name (bar, socketed in a meta gem, triggered).
+        private bool CharacterHasSkill(string name)
+        {
+            try
+            {
+                var player = _ctx.Player;
+                return player != null && player.TryGetComponent<Actor>(out var actor) && actor.ActorSkills != null
+                       && actor.ActorSkills.Any(a => a != null && a.Name == name);
+            }
+            catch { return false; }
         }
         // True while the player is mid-ability and the current action's name contains the given text
         // (case-insensitive). Channelled skills show up under their animation action, for example
@@ -822,6 +1074,23 @@ namespace CombatAgent.Core.Combat.Rules
             catch { return false; }
         }
 
+
+        // True while the game reports the skill itself as in use (ActorSkill.IsUsing or
+        // IsUsingOrCharging, any weapon set). Unlike IsChannelling this does not depend on the
+        // actor's action name: Oil Barrage channelled in Wyvern form shows the action "WyvernSwipe",
+        // never "ElectricSpit". WARNING: for Oil Barrage this stays TRUE while idle (recording
+        // 2026-12-13), so it is NOT a channel signal. Hold Oil Barrage with
+        // SkillStage("OilBarragePlayer") > 3 instead (3 idle, climbs to ~96 while channelling).
+        public bool SkillInUse(string name)
+        {
+            try
+            {
+                var player = _ctx.Player;
+                if (player == null || !player.TryGetComponent<Actor>(out var actor) || actor.ActorSkills == null) return false;
+                return actor.ActorSkills.Any(s => s != null && s.Name == name && (s.IsUsing || s.IsUsingOrCharging));
+            }
+            catch { return false; }
+        }
 
         // Current stage of a staged skill: channel progress (Snipe runs 0..20), reload step
         // (crossbow ammo skills sit at 3 when a reload is due), or deployed-object count for
@@ -857,17 +1126,6 @@ namespace CombatAgent.Core.Combat.Rules
             }
             if (stage >= releaseStage) { _releaseLatch[name] = now; return true; }
             return false;
-        }
-
-        // Cooldown charges left, read straight from game memory with corrected offsets
-        // (CooldownMemory). Stand-in for ExileApi's RemainingUses until its cooldown offsets
-        // are fixed. 0 when the skill is not on the bar; 99 for a skill without charges.
-        //   TempRemainingUses("FireTrapThrowPlayer") >= 2
-        public int TempRemainingUses(string name)
-        {
-            if (!SkillEquipped(name)) return 0;
-            return global::CombatAgent.Core.Combat.Skills.CooldownMemory.TryRead(_ctx.Player, name, out var c)
-                ? c.Remaining : 99;
         }
 
         // Remaining charges of a cooldown-with-uses skill (grenades). Returns 0 when the skill

@@ -72,8 +72,8 @@ namespace CombatAgent.Routines.Generic
             public int BaseStage;
             public bool ActingAtPress;
             public CastTracker.CastToken Token;
-            // A cooldown charge was spent for this press (ChargeTracker); refunded if it never casts.
-            public bool ChargeSpent;
+            // Counted as a trap thrown in stealth (StealthTrapCounter); undone if it never casts.
+            public bool StealthTrapCounted;
             // Set when another press of the same skill took the cast now running: this one
             // can only be confirmed by a cast that begins after that one.
             public bool AwaitingNextCast;
@@ -128,7 +128,7 @@ namespace CombatAgent.Routines.Generic
         // by then. Moving the cursor to the next skill's target straight away sent that last pulse to
         // a different zone, so after releasing such a channel the routine does nothing until the
         // animation is over (or WIND_DOWN_MAX_MS passes).
-        private static readonly string[] ChannelActions = { "ElectricSpit" };
+        private static readonly string[] ChannelActions = { "ElectricSpit", "WyvernFlameBreath" };
         private const long WIND_DOWN_MAX_MS = 2000;
         private long _windDownUntilMs;
 
@@ -155,12 +155,55 @@ namespace CombatAgent.Routines.Generic
                 if (_pressRule?.NoAim.Value == true) return;
                 var aim = _lockAim != null && IsAimUsable(_lockAim) ? _lockAim : _combatContext?.LogicalTarget;
                 if (aim == null) return;
-                var screen = GameController.IngameState.Camera.WorldToScreen(aim.BoundsCenterPos);
+                var screen = GameController.IngameState.Camera.WorldToScreen(AimWorldPos(aim, _pressRule, _heldSkill, out _));
                 if (screen == Vector2.Zero) return;
                 var pos = _pressRule != null ? ApplyAimOffset(screen, _pressRule) : screen;
                 MoveCursor(pos + AimSpread(aim, CombatAgent.Instance.Settings.Combat.CombatRange.Value));
             }
             catch { }
+        }
+
+        // A charge-and-release skill (Snipe) pressed while another animation is still running can be
+        // swallowed by the game: the key stays down in the plugin, but the character never starts
+        // charging. The rotation then keeps "continuing" that skill forever and a fresh key-down never
+        // comes - the skill looks stuck and a manual press does nothing either. If such a held skill
+        // has not become the player's action and the player has been doing nothing for a moment, let
+        // go of the key so the next tick presses it again from scratch.
+        private long _heldNewSinceMs;
+        private long _heldIdleSinceMs;
+        private const long STALE_HELD_MIN_AGE_MS = 700;
+        private const long STALE_HELD_IDLE_MS = 400;
+
+        private bool HasReleaseRule(string skillName)
+        {
+            foreach (var r in _activeRules)
+            {
+                if (!r.Enabled.Value) continue;
+                bool byBuff = r.ReleaseAtBuffCharges.Value > 0 && !string.IsNullOrWhiteSpace(r.ReleaseBuff.Value);
+                if (!byBuff && r.ReleaseAtAnimationStage.Value <= 0) continue;
+                if (r.GetSkillNames().Contains(skillName)) return true;
+            }
+            return false;
+        }
+
+        private bool ReleaseStaleHeldCharge(global::CombatAgent.Features.Recording.CombatRecorder recorder)
+        {
+            if (_heldSkill == null || !HasReleaseRule(_heldSkill)) { _heldIdleSinceMs = 0; return false; }
+
+            long now = Environment.TickCount64;
+            if (IsPlayerUsingAbility()) { _heldIdleSinceMs = 0; return false; }
+            if (_heldIdleSinceMs == 0) _heldIdleSinceMs = now;
+            if (now - _heldIdleSinceMs < STALE_HELD_IDLE_MS || now - _heldNewSinceMs < STALE_HELD_MIN_AGE_MS)
+                return false;
+
+            recorder?.Event("held_stale_release", new { skill = _heldSkill, heldMs = now - _heldNewSinceMs, idleMs = now - _heldIdleSinceMs });
+            SkillHandler.ReleaseAllSkills();
+            _heldSkill = null;
+            _activeCastSkill = null;
+            _animationStarted = false;
+            _heldCharging = false;
+            _heldIdleSinceMs = 0;
+            return true;
         }
 
         // Releases the held key when the held skill's rule has ReleaseAtAnimationStage set and the
@@ -234,50 +277,6 @@ namespace CombatAgent.Routines.Generic
             _activeCastSkill = null;
             _animationStarted = false;
             _releaseWaitUntilMs = Environment.TickCount64 + RELEASE_FOLLOW_THROUGH_MAX_MS;
-            return true;
-        }
-
-        // A charge-and-release skill (Snipe) pressed while another animation is still running can be
-        // swallowed by the game: the key stays down in the plugin, but the character never starts
-        // charging. The rotation then keeps "continuing" that skill forever and a fresh key-down never
-        // comes - the skill looks stuck and a manual press does nothing either. If such a held skill has
-        // not become the player's action and the player has been doing nothing for a moment, let go of
-        // the key so the next tick presses it again from scratch.
-        private long _heldNewSinceMs;
-        private long _heldIdleSinceMs;
-        private const long STALE_HELD_MIN_AGE_MS = 700;
-        private const long STALE_HELD_IDLE_MS = 400;
-
-        private bool HasReleaseRule(string skillName)
-        {
-            if (_activeRules == null) return false;
-            foreach (var r in _activeRules)
-            {
-                if (!r.Enabled.Value) continue;
-                bool byBuff = r.ReleaseAtBuffCharges.Value > 0 && !string.IsNullOrWhiteSpace(r.ReleaseBuff.Value);
-                if (!byBuff && r.ReleaseAtAnimationStage.Value <= 0) continue;
-                if (r.GetSkillNames().Contains(skillName)) return true;
-            }
-            return false;
-        }
-
-        private bool ReleaseStaleHeldCharge(global::CombatAgent.Features.Recording.CombatRecorder recorder)
-        {
-            if (_heldSkill == null || !HasReleaseRule(_heldSkill)) { _heldIdleSinceMs = 0; return false; }
-
-            long now = Environment.TickCount64;
-            if (IsPlayerUsingAbility()) { _heldIdleSinceMs = 0; return false; }
-            if (_heldIdleSinceMs == 0) _heldIdleSinceMs = now;
-            if (now - _heldIdleSinceMs < STALE_HELD_IDLE_MS || now - _heldNewSinceMs < STALE_HELD_MIN_AGE_MS)
-                return false;
-
-            recorder?.Event("held_stale_release", new { skill = _heldSkill, heldMs = now - _heldNewSinceMs, idleMs = now - _heldIdleSinceMs });
-            SkillHandler.ReleaseAllSkills();
-            _heldSkill = null;
-            _activeCastSkill = null;
-            _animationStarted = false;
-            _heldCharging = false;
-            _heldIdleSinceMs = 0;
             return true;
         }
 
@@ -448,6 +447,10 @@ namespace CombatAgent.Routines.Generic
             _combatContext = _contextBuilder.Build(skills);
             if (_combatContext == null) return null;
 
+            // Speed history for Aim Mode "Lead". Sampled every tick so it is warm by the time a
+            // Lead rule fires; a lookup per nearby monster.
+            MotionPredictor.Sample(_combatContext.NearbyAlive);
+
             var hasBonusRule = false;
             foreach (var rule in _activeRules)
             {
@@ -488,7 +491,8 @@ namespace CombatAgent.Routines.Generic
                 {
                     try
                     {
-                        if (_lastKnownTarget.IsValid && _lastKnownTarget.IsAlive)
+                        if (_lastKnownTarget.IsValid && _lastKnownTarget.IsAlive
+                            && !Features.Targeting.EntityInformation.MonsterFilter.CannotBeDamaged(_lastKnownTarget))
                             _combatContext.LogicalTarget = _lastKnownTarget;
                     }
                     catch { }
@@ -509,7 +513,7 @@ namespace CombatAgent.Routines.Generic
         protected override void ExecuteCombatTick()
         {
             var recorder = CombatAgent.Instance?.Recorder;
-            ChargeTracker.Tick(GameController?.Player);
+            StealthTrapCounter.Tick(GameController?.Player);
             UpdatePendingCast(recorder);
             if (CurrentTarget == null || _combatContext == null)
             {
@@ -520,6 +524,10 @@ namespace CombatAgent.Routines.Generic
                 _heldSkill = null;
                 return;
             }
+
+            // A weapon swap is on its way: nothing is pressed until the set has changed.
+            if (WaitingForSwap(recorder))
+                return;
 
             // Timing-window hold skills (Perfect Strike): release the key the moment the animation
             // reaches the rule's ReleaseAtAnimationStage. Checked before the cast gate below, which
@@ -616,38 +624,46 @@ namespace CombatAgent.Routines.Generic
                 return;
             }
 
+            // Glory skill whose equipped-set copy lacks glory while the other set's is ready: swap
+            // weapon sets first. The cast follows once the swap has gone through.
+            if (TryStartGlorySwap(result.Value.skillName, recorder))
+                return;
+
             // No Aim skills (self buffs, novas) are pressed wherever the cursor happens to be.
             bool noAim = result.Value.rule.NoAim.Value;
             var screenPos = noAim ? ExileCore2.Input.MousePosition : Vector2.Zero;
+            float leadDist = 0f;
             if (!noAim)
             {
-                var aimScreenPos = GameController.IngameState.Camera.WorldToScreen(aim.BoundsCenterPos);
+                var aimScreenPos = GameController.IngameState.Camera.WorldToScreen(AimWorldPos(aim, result.Value.rule, result.Value.skillName, out leadDist));
                 if (aimScreenPos == Vector2.Zero) return;
 
                 if (result.Value.rule.TargetMode.Value == nameof(TargetMode.BetweenFrozenAndElite))
                 {
                     var elite = _combatContext.NearestElite(aim);
-                    var eliteScreenPos = elite == null ? Vector2.Zero : GameController.IngameState.Camera.WorldToScreen(elite.BoundsCenterPos);
+                    var eliteScreenPos = elite == null ? Vector2.Zero : GameController.IngameState.Camera.WorldToScreen(AimPoint.WorldPos(elite, result.Value.skillName));
                     if (eliteScreenPos == Vector2.Zero) return;
                     aimScreenPos = (aimScreenPos + eliteScreenPos) / 2f;
                 }
 
                 float tolerance = CombatAgent.Instance.Settings.Combat.CombatRange.Value;
-                screenPos = ApplyAimOffset(aimScreenPos, result.Value.rule) + AimSpread(aim, tolerance);
+                // Clamped here as well as in MoveCursor, so the press checks below compare the
+                // cursor with where it was actually allowed to go.
+                screenPos = ClampToWindow(ApplyAimOffset(aimScreenPos, result.Value.rule) + AimSpread(aim, tolerance));
 
                 MoveCursor(screenPos);
 
                 if (!IsCursorAt(screenPos, tolerance)) return;
 
-                // CombatRange is a wide tolerance (an archer shoots from far), so it lets a press go
-                // while the cursor still reads far from the monster - the recordings show presses
-                // 50-84 px off the body, often exactly where the cursor was left on the previous
-                // target. Before a press, require the cursor to read close to the aim point; the
-                // move is re-issued each tick, so a stale or late read catches up within a few ticks.
-                // Capped, so a reading that never converges cannot block the rotation.
-                if (!HumanLikeMouse)
+                // Combat Range is a wide tolerance, so a press can go while the cursor still reads
+                // far from the monster - recordings showed presses 50-84 px off the body, often where
+                // the cursor was left on the previous target. With Confirm Cursor Before Press on,
+                // wait for it to read close to the aim point; the move is re-issued each tick, so a
+                // stale read catches up. Capped, so a reading that never converges cannot block.
+                var mouseSettings = CombatAgent.Instance.Settings.Mouse;
+                if (!HumanLikeMouse && mouseSettings.ConfirmCursorBeforePress.Value)
                 {
-                    if (Vector2.Distance(ExileCore2.Input.MousePosition, screenPos) > AIM_CONFIRM_PX
+                    if (Vector2.Distance(ExileCore2.Input.MousePosition, screenPos) > mouseSettings.ConfirmCursorPx.Value
                         && _aimConfirmTries < AIM_CONFIRM_MAX_TRIES)
                     {
                         _aimConfirmTries++;
@@ -683,40 +699,33 @@ namespace CombatAgent.Routines.Generic
                     BaseStage = ActorSkillReader.MaxStage(GameController?.Player, skillName),
                     ActingAtPress = IsPlayerUsingAbility(),
                     Token = _combatContext?.CastTracker?.Record(aim, skillName),
-                    ChargeSpent = ChargeTracker.Spend(GameController?.Player, skillName),
+                    StealthTrapCounted = StealthTrapCounter.Press(skillName),
                 };
                 _pending.Add(pc);
                 if (_pending.Count > 8) _pending.RemoveAt(0);
-                if (recorder?.Active == true)
+                if (recorder?.Active == true && !noAim)
+                    LogAim(recorder, skillName, aim);
+                if (recorder?.Active == true && result.Value.rule.IsDecayMode)
                 {
-                    // Aim diagnostics: where the cursor really was against the monster's body centre
-                    // and feet on screen, and how fast the monster moved since the previous press.
-                    var cur = ExileCore2.Input.MousePosition;
-                    var cam = GameController.IngameState.Camera;
-                    var center = cam.WorldToScreen(aim.BoundsCenterPos);
-                    var feet = cam.WorldToScreen(aim.Pos);
-                    float speed = 0f;
-                    long nowMs = Environment.TickCount64;
-                    if (_dbgAimAddr == aim.Address && nowMs > _dbgAimMs)
-                        speed = Vector2.Distance(_dbgAimGrid, aim.GridPos) * 1000f / (nowMs - _dbgAimMs);
-                    _dbgAimAddr = aim.Address; _dbgAimGrid = aim.GridPos; _dbgAimMs = nowMs;
-                    recorder.Event("aim", new
+                    var ev = DecayModel.Evaluate(aim, _combatContext.NearbyAlive);
+                    recorder.Event("decay", new
                     {
                         skill = skillName,
-                        cursor = new[] { MathF.Round(cur.X), MathF.Round(cur.Y) },
-                        center = new[] { MathF.Round(center.X), MathF.Round(center.Y) },
-                        feet = new[] { MathF.Round(feet.X), MathF.Round(feet.Y) },
-                        cursorToCenterPx = MathF.Round(Vector2.Distance(cur, center), 1),
-                        cursorToFeetPx = MathF.Round(Vector2.Distance(cur, feet), 1),
-                        bodyHeightPx = MathF.Round(Vector2.Distance(center, feet), 1),
-                        targetSpeedGridPerSec = MathF.Round(speed, 1),
-                        aimId = aim.Id,
                         rarity = aim.Rarity.ToString(),
-                        lockedAim = _lockAim != null && _lockAim.Address == aim.Address,
-                        humanMouse = HumanLikeMouse,
-                        confirmTries = _aimConfirmUsed,
-                        tolerance = CombatAgent.Instance.Settings.Combat.CombatRange.Value,
+                        decay = ev.Decay,
+                        neighbours = ev.Overlap,
+                        health = ev.Health,
+                        burn = ev.Burn,
+                        burnPerSec = MathF.Round(ev.BurnPerSec, 1),
+                        chaosRes = ev.Resistance,
+                        ratio = Math.Round(ev.Ratio, 4),
+                        threshold = DecayModel.ThresholdFor(aim.Rarity),
+                        diesToBurn = ev.DiesToBurn,
+                        blastRadius = MathF.Round(DecayModel.BlastRadius, 1),
+                        castRange = DecayModel.CastRange,
                     });
+                }
+                if (recorder?.Active == true)
                     recorder.Event("press", new
                     {
                         skill = skillName,
@@ -725,8 +734,9 @@ namespace CombatAgent.Routines.Generic
                         acting = pc.ActingAtPress,
                         baseStage = pc.BaseStage,
                         waitMs = StartWaitMs(skillName),
+                        lead = leadDist > 0f ? MathF.Round(leadDist, 1) : (float?)null,
+                        aimSpeed = leadDist > 0f ? MathF.Round(MotionPredictor.Speed(aim), 1) : (float?)null,
                     });
-                }
             }
             if (recorder?.Active == true)
             {
@@ -743,33 +753,129 @@ namespace CombatAgent.Routines.Generic
             _pressTimestamp = Environment.TickCount64;
         }
 
+        // Recorder "aim" event: where the cursor really was against the monster's body centre and
+        // feet on screen, and how fast the monster moved since the previous press.
+        private void LogAim(global::CombatAgent.Features.Recording.CombatRecorder recorder, string skillName, Entity aim)
+        {
+            try
+            {
+                var cur = ExileCore2.Input.MousePosition;
+                var cam = GameController.IngameState.Camera;
+                var center = cam.WorldToScreen(aim.BoundsCenterPos);
+                var feet = cam.WorldToScreen(aim.Pos);
+                float speed = 0f;
+                long nowMs = Environment.TickCount64;
+                if (_dbgAimAddr == aim.Address && nowMs > _dbgAimMs)
+                    speed = Vector2.Distance(_dbgAimGrid, aim.GridPos) * 1000f / (nowMs - _dbgAimMs);
+                _dbgAimAddr = aim.Address; _dbgAimGrid = aim.GridPos; _dbgAimMs = nowMs;
+                recorder.Event("aim", new
+                {
+                    skill = skillName,
+                    aimPoint = AimPoint.ModeFor(skillName),
+                    cursor = new[] { MathF.Round(cur.X), MathF.Round(cur.Y) },
+                    center = new[] { MathF.Round(center.X), MathF.Round(center.Y) },
+                    feet = new[] { MathF.Round(feet.X), MathF.Round(feet.Y) },
+                    cursorToCenterPx = MathF.Round(Vector2.Distance(cur, center), 1),
+                    cursorToFeetPx = MathF.Round(Vector2.Distance(cur, feet), 1),
+                    bodyHeightPx = MathF.Round(Vector2.Distance(center, feet), 1),
+                    targetSpeedGridPerSec = MathF.Round(speed, 1),
+                    aimId = aim.Id,
+                    rarity = aim.Rarity.ToString(),
+                    lockedAim = _lockAim != null && _lockAim.Address == aim.Address,
+                    humanMouse = HumanLikeMouse,
+                    confirmTries = _aimConfirmUsed,
+                    tolerance = CombatAgent.Instance.Settings.Combat.CombatRange.Value,
+                });
+            }
+            catch { }
+        }
+
+        // ---- Glory weapon swap ----
+        //
+        // Glory skills keep separate glory per weapon set, and the bar casts the equipped set's
+        // copy. When only the other set's copy is ready, the swap key is tapped and the rotation
+        // waits until WeaponSetIndex shows the new set. A swap that never lands (pressed mid
+        // animation, key unbound) times out and blocks further swaps for a moment, so the key is
+        // not hammered.
+        private int _swapToSet;
+        private long _swapPressMs;
+        private const long SWAP_TIMEOUT_MS = 800;
+        private const long SWAP_RETRY_BLOCK_MS = 2000;
+
+        private bool TryStartGlorySwap(string skillName, global::CombatAgent.Features.Recording.CombatRecorder recorder)
+        {
+            var combat = CombatAgent.Instance?.Settings?.Combat;
+            if (combat?.GloryWeaponSwap?.Value != true) return false;
+            long now = Environment.TickCount64;
+            if (now < GloryReader.SwapBlockedUntilMs) return false;
+            var player = GameController?.Player;
+            int target = GloryReader.SwapTargetSet(player, skillName);
+            if (target == 0) return false;
+
+            var key = combat.WeaponSwapKey.Value;
+            if (key == System.Windows.Forms.Keys.None) return false;
+
+            SkillHandler.ReleaseAllSkills();
+            _heldSkill = null;
+            SkillHandler.TapKey(key);
+            _swapToSet = target;
+            _swapPressMs = now;
+            recorder?.Event("swap_start", new
+            {
+                skill = skillName,
+                from = GloryReader.ActiveSet(player),
+                to = target,
+                glory = GloryReader.Describe(player, skillName),
+            });
+            return true;
+        }
+
+        private bool WaitingForSwap(global::CombatAgent.Features.Recording.CombatRecorder recorder)
+        {
+            if (_swapToSet == 0) return false;
+            long now = Environment.TickCount64;
+            int set = GloryReader.ActiveSet(GameController?.Player);
+            if (set == _swapToSet)
+            {
+                recorder?.Event("swap_done", new { set, ms = now - _swapPressMs });
+                _swapToSet = 0;
+                return false;
+            }
+            if (now - _swapPressMs < SWAP_TIMEOUT_MS) return true;
+
+            recorder?.Event("swap_timeout", new { wanted = _swapToSet, set, ms = now - _swapPressMs });
+            GloryReader.SwapBlockedUntilMs = now + SWAP_RETRY_BLOCK_MS;
+            _swapToSet = 0;
+            return false;
+        }
+
         // ---- Aim lock ----
         //
         // A decision is "skill X on monster Y". Y is locked the moment X is chosen - before the
         // cursor moves and before the key goes down - and stays Y for as long as X keeps being
         // chosen, even if the rule's target mode would pick another monster on a later tick
         // (nearest / most-neighbours / best-cluster orderings flip as monsters move). The lock
-        // ends when a different skill wins, Y is no longer usable, or AIM_LOCK_MAX_MS passes.
+        // ends when a different skill wins, Y is no longer usable, or Aim Lock (ms) passes.
         //
         // The debuff-aware combo modes re-validate their pick every tick (the monster has to
         // keep matching "has Essence Drain, no Contagion"), so they are exempt here and get a
         // sticky preference inside CombatContext instead.
         private string _lockSkill;
         private Entity _lockAim;
+        private long _lockSinceMs;
+        private string _lastHoldKey;
+        // Combat > Aim Lock (ms); 3000 was the fixed value before it became a setting.
+        private static long AimLockMs => CombatAgent.Instance?.Settings?.Combat?.AimLockMs?.Value ?? 3000;
 
-        // Pre-press cursor confirmation (see ExecuteCombatTick).
-        private const float AIM_CONFIRM_PX = 25f;
+        // Pre-press cursor confirmation (Mouse > Confirm Cursor Before Press).
         private const int AIM_CONFIRM_MAX_TRIES = 4;
         private int _aimConfirmTries;
         private int _aimConfirmUsed;
 
-        // Aim diagnostics (recorder "aim" event): previous press target, for its speed.
+        // Recorder "aim" event: the previous press target, for its speed.
         private long _dbgAimAddr;
         private Vector2 _dbgAimGrid;
         private long _dbgAimMs;
-        private long _lockSinceMs;
-        private string _lastHoldKey;
-        private const long AIM_LOCK_MAX_MS = 800;
         private const long QUEUED_AIM_HOLD_MS = 450;
         private const float QUEUED_AIM_MIN_SPLIT = 8f;   // grid units between the two aim points
 
@@ -789,7 +895,7 @@ namespace CombatAgent.Routines.Generic
 
             long now = Environment.TickCount64;
             bool lockHolds = _lockSkill == skillName && _lockAim != null
-                             && now - _lockSinceMs < AIM_LOCK_MAX_MS && IsAimUsable(_lockAim);
+                             && now - _lockSinceMs < AimLockMs && IsAimUsable(_lockAim);
             if (lockHolds)
             {
                 if (_lockAim.Address != picked.Address && recorder?.Active == true)
@@ -809,6 +915,7 @@ namespace CombatAgent.Routines.Generic
             {
                 var player = GameController?.Player;
                 return e != null && e.IsValid && e.IsAlive && e.IsTargetable && player != null
+                       && !Features.Targeting.EntityInformation.MonsterFilter.CannotBeDamaged(e)
                        && Vector2.Distance(player.GridPos, e.GridPos) <= 80f;
             }
             catch { return false; }
@@ -903,7 +1010,7 @@ namespace CombatAgent.Routines.Generic
                     if (waited < 5000)
                     {
                         _combatContext?.CastTracker?.Retract(p.Token);
-                        if (p.ChargeSpent) ChargeTracker.Refund(p.Skill);
+                        if (p.StealthTrapCounted) StealthTrapCounter.Undo();
                     }
                     if (recorder?.Active == true)
                         recorder.Event("cast_never_started", new
@@ -1005,6 +1112,49 @@ namespace CombatAgent.Routines.Generic
             }
             catch { return false; }
         }
+
+        // World position to put the cursor on for this rule. Aim Mode "Entity" (default): the
+        // monster itself, as before. "Lead": where its pathing takes it by the time the skill
+        // arrives. Arrival = Aim Delay + distance / Travel Speed; the distance depends on the
+        // predicted point, so it is solved by a few fixed-point steps. `lead` is the grid
+        // distance between the monster and the aim point (0 = aimed on the monster).
+        // The point on the monster (feet or body centre) follows the skill's Aim Point; a lead
+        // shifts that point along the ground and keeps its height.
+        private Vector3 AimWorldPos(Entity aim, SkillRule rule, string skillName, out float lead)
+        {
+            lead = 0f;
+            var world = AimPoint.WorldPos(aim, skillName);
+            if (rule == null || !rule.LeadsTarget) return world;
+
+            try
+            {
+                var player = GameController.Player;
+                if (player == null) return world;
+
+                var playerGrid = player.GridPos;
+                var grid = aim.GridPos;
+                float delay = rule.AimDelayMs.Value / 1000f;
+                float speed = rule.TravelSpeed.Value;
+                float maxLead = rule.MaxLead.Value;
+
+                var predicted = grid;
+                for (int i = 0; i < 3; i++)
+                {
+                    float t = delay + (speed > 0f ? Vector2.Distance(playerGrid, predicted) / speed : 0f);
+                    predicted = MotionPredictor.Predict(aim, t, maxLead);
+                }
+
+                lead = Vector2.Distance(grid, predicted);
+                if (lead < 0.5f) { lead = 0f; return world; }
+
+                // Shift the monster's world position by the grid offset; keeps its height (Z).
+                var offset = (predicted - grid) * GRID_TO_WORLD;
+                return world + new Vector3(offset.X, offset.Y, 0f);
+            }
+            catch { lead = 0f; return world; }
+        }
+
+        private const float GRID_TO_WORLD = 250f / 23f;
 
         // Shifts the aim point along the player->target screen line for skills that should land
         // short of the target - thrown grenades, which travel past whatever the cursor sits on.
@@ -1148,8 +1298,10 @@ namespace CombatAgent.Routines.Generic
             _currentAreaName = evt?.NewArea?.Name;
             _targetSelector?.Clear();
             _contextBuilder.ClearCastHistory();
+            MotionPredictor.Clear();
             _lastKnownTarget = null;
             _heldSkill = null;
+            _swapToSet = 0;
             _activeCastSkill = null;
             _animationStarted = false;
             _activeRules.Clear();
@@ -1166,6 +1318,7 @@ namespace CombatAgent.Routines.Generic
             _activeCastSkill = null;
             _animationStarted = false;
             _heldSkill = null;
+            _swapToSet = 0;
             base.Stop();
         }
 
