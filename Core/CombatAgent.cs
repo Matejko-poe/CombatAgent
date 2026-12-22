@@ -103,6 +103,9 @@ namespace CombatAgent
                 // is null. Failing Initialise() there made ExileCore2 disable the plugin on
                 // every launch and forced a manual re-enable.
                 _routineNeedsInit = true;
+
+                GameController.PluginBridge.SaveMethod("CombatAgent.LastMousePressUtcTicks",
+                    (Func<long>)(() => Features.Input.KeyHandler.LastMousePressUtcTicks));
                 return true;
             }
             catch (Exception ex)

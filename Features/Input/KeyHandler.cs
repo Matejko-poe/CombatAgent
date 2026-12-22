@@ -51,6 +51,9 @@ namespace CombatAgent.Features.Input
         {
             if (_isDisposed) return;
 
+            // Never press a mouse button while the cursor is over the no-click zone (Delirium cancel).
+            if (IsMouseButton(key) && NoClickZone.Contains(ExileCore2.Input.MousePosition)) return;
+
             try
             {
                 if (!_activeKeys.TryGetValue(key, out var state))
@@ -61,6 +64,7 @@ namespace CombatAgent.Features.Input
 
                 if (!state.IsHeld)
                 {
+                    if (IsMouseButton(key)) LastMousePressUtcTicks = DateTime.UtcNow.Ticks;
                     ExileCore2.Input.KeyDown(key);
                     state.Press();
                 }
@@ -71,6 +75,13 @@ namespace CombatAgent.Features.Input
                 ReleaseAll();
             }
         }
+
+        // When the agent last pressed a mouse button (UTC ticks). WhatsAnDelirium reads it over the plugin
+        // bridge to tell the agent's clicks from other software's.
+        public static long LastMousePressUtcTicks;
+
+        private static bool IsMouseButton(Keys key) =>
+            key is Keys.LButton or Keys.RButton or Keys.MButton or Keys.XButton1 or Keys.XButton2;
 
         public void Release(Keys key)
         {

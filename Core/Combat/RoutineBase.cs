@@ -219,6 +219,7 @@ namespace CombatAgent.Core.Combat
         protected static void MoveCursor(Vector2 pos, float targetSize = 30f)
         {
             pos = ClampToWindow(pos);
+            pos = NoClickZone.PushOut(pos);
             var mouse = CombatAgent.Instance?.Settings?.Mouse;
             if (mouse == null || !mouse.HumanLikeMouse.Value)
             {

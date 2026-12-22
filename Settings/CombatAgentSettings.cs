@@ -56,6 +56,24 @@ public class MouseSettings
     [Menu("Confirm Distance (px)", "How close the cursor must read to the aim point when Confirm Cursor Before Press is on")]
     public RangeNode<int> ConfirmCursorPx { get; set; } = new(25, 5, 100);
 
+    [Menu("No-Click Zone", "Never aim or click inside the rectangle below: the Delirium cancel (>>) button above the skill icons. Mouse-button skills are not pressed while the cursor is in it, and aim points inside it are moved just outside")]
+    public ToggleNode NoClickZoneEnabled { get; set; } = new(true);
+
+    [Menu("No-Click Zone X", "Left edge, px at 3840x2160 (scaled to the game window)")]
+    public RangeNode<int> NoClickZoneX { get; set; } = new(3130, 0, 3840);
+
+    [Menu("No-Click Zone Y", "Top edge, px at 3840x2160 (scaled to the game window)")]
+    public RangeNode<int> NoClickZoneY { get; set; } = new(1750, 0, 2160);
+
+    [Menu("No-Click Zone Width", "Width, px at 3840x2160")]
+    public RangeNode<int> NoClickZoneWidth { get; set; } = new(258, 0, 1000);
+
+    [Menu("No-Click Zone Height", "Height, px at 3840x2160")]
+    public RangeNode<int> NoClickZoneHeight { get; set; } = new(79, 0, 600);
+
+    [Menu("No-Click Zone Padding", "Extra safety border around the zone, px")]
+    public RangeNode<int> NoClickZonePadding { get; set; } = new(40, 0, 200);
+
     [Menu("Mouse Flick", "Human-like mode only. How front-loaded the movement is. 0 = the same speed the whole way; 50 = fast start, hard brake (default); 100 = very fast start, very slow finish")]
     public RangeNode<int> MouseFlick { get; set; } = new(50, 0, 100);
 }
