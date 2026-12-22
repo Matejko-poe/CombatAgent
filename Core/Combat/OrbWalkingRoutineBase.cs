@@ -13,7 +13,6 @@ namespace CombatAgent.Core.Combat
         private const string MOVE_SKILL_NAME = "Move";
         private Vector2 _preTargetMousePosition;
         private bool _inCombat;
-        private long _lastBarRefreshMs;
 
         protected OrbWalkingRoutineBase(string name, GameController gameController)
             : base(name, gameController)
@@ -27,15 +26,6 @@ namespace CombatAgent.Core.Combat
             // Release any click-mode key whose press window has elapsed.
             SkillHandler.ProcessPendingInput();
             RefreshSkillBarPeriodically(evt.IsActive);
-
-            // Slots can swap their skill at runtime (crossbow ammo: the same slots become
-            // PermafrostBoltsPlayer or FragmentationRoundsPlayer). Re-read the bar ~10x/s so
-            // SkillEquipped(...) and the key table follow it.
-            if (evt.IsActive && Environment.TickCount64 - _lastBarRefreshMs >= 100)
-            {
-                _lastBarRefreshMs = Environment.TickCount64;
-                try { RefreshSkills(); } catch { }
-            }
 
             try
             {
