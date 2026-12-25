@@ -9,7 +9,6 @@ My earlier changes (`TargetVisible`, `TargetPathContains`, `ManaPercent`, cursor
 **No-click zone** (`Features/Input/NoClickZone.cs`, `Settings/CombatAgentSettings.cs`)
 - A screen rectangle (default: the Delirium cancel `>>` button above the skill icons) where the agent never aims or clicks. Aim points inside it are pushed to the nearest edge (`RoutineBase.MoveCursor`) and mouse-button presses are refused while the cursor is inside it (`KeyHandler.Hold`).
 - Settings under Mouse: `No-Click Zone` (toggle), X, Y, Width, Height (pixels at 3840x2160, scaled to the game window) and Padding.
-- If the separate WhatsAnDelirium plugin is loaded, its live button rectangle (`WhatsAnDelirium.CancelButtonRect` over the plugin bridge) replaces the fixed one.
 - `KeyHandler.LastMousePressUtcTicks` is exposed over the plugin bridge as `CombatAgent.LastMousePressUtcTicks`, so other plugins can tell the agent's clicks from other software's.
 
 **Recorder: damage over time** (`Features/Recording/CombatRecorder.cs`)

@@ -76,8 +76,8 @@ namespace CombatAgent.Features.Input
             }
         }
 
-        // When the agent last pressed a mouse button (UTC ticks). WhatsAnDelirium reads it over the plugin
-        // bridge to tell the agent's clicks from other software's.
+        // When the agent last pressed a mouse button (UTC ticks). Exposed over the plugin bridge so other
+        // plugins can tell the agent's clicks from other software's.
         public static long LastMousePressUtcTicks;
 
         private static bool IsMouseButton(Keys key) =>

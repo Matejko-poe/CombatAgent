@@ -13,39 +13,11 @@ public static class NoClickZone
 {
     private const float RefWidth = 3840f, RefHeight = 2160f;
 
-    // The >> button slides in and out, so when the WhatsAnDelirium plugin is loaded its live rectangle
-    // (window-relative x, y, w, h; null while the button is hidden) replaces the fixed one below.
-    private static Func<float[]> _provider;
-    private static long _nextLookupMs;
-
-    private static Func<float[]> Provider()
-    {
-        if (_provider != null) return _provider;
-        long now = Environment.TickCount64;
-        if (now < _nextLookupMs) return null;
-        _nextLookupMs = now + 2000;
-        try { _provider = CombatAgent.Instance?.GameController?.PluginBridge?.GetMethod<Func<float[]>>("WhatsAnDelirium.CancelButtonRect"); }
-        catch { _provider = null; }
-        return _provider;
-    }
-
     private static bool TryGetRect(out Vector2 min, out Vector2 max)
     {
         min = max = default;
         var s = CombatAgent.Instance?.Settings?.Mouse;
         if (s == null || !s.NoClickZoneEnabled.Value) return false;
-
-        var provider = Provider();
-        if (provider != null)
-        {
-            float[] r = null;
-            try { r = provider(); } catch { }
-            if (r == null || r.Length < 4) return false;   // button hidden: nothing to avoid
-            float p = s.NoClickZonePadding.Value;
-            min = new Vector2(r[0] - p, r[1] - p);
-            max = new Vector2(r[0] + r[2] + p, r[1] + r[3] + p);
-            return true;
-        }
 
         float sx = 1f, sy = 1f;
         try
