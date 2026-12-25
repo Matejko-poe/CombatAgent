@@ -146,6 +146,43 @@ namespace CombatAgent.Features.Recording
             }
         }
 
+        // Damage over time on burning monsters: logs "dot" about 4x per second with one entry per
+        // ignited monster. "dps" is all degeneration the monster takes per second (the game does not
+        // split it by ailment), so it equals the ignite damage when no other damage over time skill
+        // is used.
+        private const long DotSampleMs = 250;
+        private long _lastDotMs;
+
+        private void SampleDamageOverTime(Entity player)
+        {
+            long now = _sw.ElapsedMilliseconds;
+            if (now - _lastDotMs < DotSampleMs && now >= _lastDotMs) return;
+            _lastDotMs = now;
+
+            var ppos = player.GridPos;
+            var burning = new List<object>();
+            foreach (var e in _gc.Entities)
+            {
+                try
+                {
+                    if (e == null || !e.IsValid || e.Type != EntityType.Monster || !e.IsHostile || !e.IsAlive) continue;
+                    float dist = Vector2.Distance(ppos, e.GridPos);
+                    if (dist > ObjectLogRange) continue;
+                    var buffs = BuffList(e);
+                    if (!buffs.Any(x => x.StartsWith("ignited", StringComparison.Ordinal))) continue;
+                    int perMinute = 0;
+                    e.Stats?.TryGetValue(GameStat.TotalDamageTakenPerMinuteToEnergyShieldExcessToLife, out perMinute);
+                    burning.Add(new
+                    {
+                        id = e.Id, path = ShortPath(e.Path), rarity = e.Rarity.ToString(),
+                        dps = perMinute / 60, hp = Vitals(e), dist = MathF.Round(dist, 1),
+                    });
+                }
+                catch { }
+            }
+            if (burning.Count > 0) Write("dot", burning);
+        }
+
         public void SampleActor(bool agentActive)
         {
             if (!Active) return;
@@ -161,6 +198,7 @@ namespace CombatAgent.Features.Recording
                 if (player == null || !player.TryGetComponent<Actor>(out var actor)) return;
 
                 SampleObjects(player);
+                SampleDamageOverTime(player);
 
                 foreach (var s in actor.ActorSkills ?? new List<ActorSkill>())
                 {

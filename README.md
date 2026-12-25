@@ -12,8 +12,13 @@ My earlier changes (`TargetVisible`, `TargetPathContains`, `ManaPercent`, cursor
 - If the separate WhatsAnDelirium plugin is loaded, its live button rectangle (`WhatsAnDelirium.CancelButtonRect` over the plugin bridge) replaces the fixed one.
 - `KeyHandler.LastMousePressUtcTicks` is exposed over the plugin bridge as `CombatAgent.LastMousePressUtcTicks`, so other plugins can tell the agent's clicks from other software's.
 
+**Recorder: damage over time** (`Features/Recording/CombatRecorder.cs`)
+- While recording, a `dot` event is written about 4 times per second with every burning monster within 80: id, path, rarity, damage taken over time per second, life and energy shield, and distance. The value is all degeneration on the monster, so it equals ignite damage only when no other damage over time skill is used.
+
 ## Profiles
-- `IncendiaryGemling` - grenade build (Oil Grenade + Incendiary Shot, Infernal Cry, Tornado, Shockwave Totem). Newer than the upstream copy:
-  - Incendiary Shot follows the grenade within about 0.4 s; a burning mob near the target stops further shots.
-  - Infernal Cry and Tornado wait for the ignite on magic, rare and unique targets and keep gaps so they do not interrupt the grenade-shot pair.
-  - An extra Incendiary Shot (priority 191) on ignited elite and magic targets, and a weight bonus rule (priority 89) that makes the target selector prefer them.
+- `IncendiaryGemling` - grenade build (Oil Grenade + Incendiary Shot). Newer than the upstream copy:
+  - An ignite below 20000 damage per second (`TargetBurnPerSec`) counts as not burning, so the grenade and shot pair is repeated until a strong ignite lands.
+  - `Emergency Reload` on rare and unique targets without a strong ignite.
+  - `Elemental Weakness` on burning rare and unique targets and `Intimidate` on burning elites or packs; the shot waits briefly after Intimidate so it does not cut the warcry.
+  - An extra Incendiary Shot (priority 191) on burning magic, rare and unique targets, and a weight bonus rule (priority 89) that makes the target selector prefer them.
+  - Rules for Infernal Cry, Tornado and Shockwave Totem stay and are skipped when the skill is not on the bar.
